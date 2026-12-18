@@ -27,6 +27,7 @@ from knowflow.web.training import TrainingStore
 
 STATIC = Path(__file__).with_name("static")
 ASSETS = {
+    "/finals.js": "text/javascript",
     "/app.js": "text/javascript",
     "/login.js": "text/javascript",
     "/charts.js": "text/javascript",
@@ -116,27 +117,29 @@ def create_server(
     settings_path: Path | None = None,
     auth: AuthStore | None = None,
     thresholds_provider=None,
+    finals: bool = False,
 ) -> ThreadingHTTPServer:
-    training = TrainingStore(repo_root() / 'data/training' / snapshot['meta']['dataset_id'], snapshot)
-    knowledge_base = read_json(run / "knowledge_base.json")
-    materials = {m["material_id"]: m for m in knowledge_base["materials"]}
-    raw = (repo_root() / "data/raw" / snapshot["meta"]["dataset_id"]).resolve()
-    documents = {}
-    for mid, material in materials.items():
-        source = material.get("source") or ""
-        if not source.lower().endswith(".pdf"):
-            continue
-        candidate = (raw / source).resolve()
-        if candidate.is_relative_to(raw) and candidate.is_file():
-            documents[mid] = candidate
-            material["document_url"] = "/api/document/" + mid
-    for item in snapshot["knowledge_base"]["materials"]:
-        mid = item["material_id"]
-        if mid in documents:
-            item["document_url"] = "/api/document/" + mid
-    record_ids = {r["record_id"] for r in snapshot["records"]}
-    record_owner = {r["record_id"]: r["student_id"] for r in snapshot["records"]}
-    learning = LearningStore(repo_root() / 'data/learning' / snapshot['meta']['dataset_id'], snapshot, knowledge_base)
+    if not finals:
+        training = TrainingStore(repo_root() / 'data/training' / snapshot['meta']['dataset_id'], snapshot)
+        knowledge_base = read_json(run / "knowledge_base.json")
+        materials = {m["material_id"]: m for m in knowledge_base["materials"]}
+        raw = (repo_root() / "data/raw" / snapshot["meta"]["dataset_id"]).resolve()
+        documents = {}
+        for mid, material in materials.items():
+            source = material.get("source") or ""
+            if not source.lower().endswith(".pdf"):
+                continue
+            candidate = (raw / source).resolve()
+            if candidate.is_relative_to(raw) and candidate.is_file():
+                documents[mid] = candidate
+                material["document_url"] = "/api/document/" + mid
+        for item in snapshot["knowledge_base"]["materials"]:
+            mid = item["material_id"]
+            if mid in documents:
+                item["document_url"] = "/api/document/" + mid
+        record_ids = {r["record_id"] for r in snapshot["records"]}
+        record_owner = {r["record_id"]: r["student_id"] for r in snapshot["records"]}
+        learning = LearningStore(repo_root() / 'data/learning' / snapshot['meta']['dataset_id'], snapshot, knowledge_base)
     scoped_cache: dict[str, bytes] = {}
 
     def snapshot_bytes(account: Account) -> bytes:
@@ -370,7 +373,13 @@ def create_server(
                 return
             path = unquote(urlsplit(self.path).path)
             if path in PUBLIC_PAGES:
-                self.respond((STATIC / "login.html").read_bytes(), "text/html")
+                page = (STATIC / "login.html").read_text(encoding="utf-8")
+                if finals:
+                    page = page.replace("S001", snapshot["students"][0]["student_id"]).replace(
+                        "教师账号进入班级学情；学生账号进入自己的学习主界面。",
+                        "总决赛 · 教师可核查全班数据，学生仅查看个人作答。"
+                    )
+                self.respond(page.encode("utf-8"), "text/html")
                 return
             if path in ASSETS:
                 self.respond((STATIC / path[1:]).read_bytes(), ASSETS[path])
@@ -395,12 +404,22 @@ def create_server(
                 if path == "/teacher" and account.role != "teacher":
                     self.redirect(home)
                     return
+                if finals:
+                    self.respond((STATIC / "finals.html").read_bytes(), "text/html")
+                    return
                 self.respond((STATIC / ("pdf-print.html" if path == '/training-print' else "index.html")).read_bytes(), "text/html")
                 return
 
             account = self.account()
             if account is None:
                 self.json({"error": "请先登录。"}, 401)
+                return
+            if finals:
+                if path == "/api/finals":
+                    from knowflow.web.finals import project
+                    self.json(project(snapshot, account))
+                else:
+                    self.json({"error": "决赛数据只读模式。"}, 404)
                 return
             if path == "/api/snapshot":
                 self.respond(snapshot_bytes(account), "application/json")
@@ -512,6 +531,9 @@ def create_server(
             limit = 17 * 1024 * 1024 if path == '/api/training/scan' else MAX_LOGIN_BODY if path == "/api/login" else MAX_CHAT_BODY
             body = self.read_body(limit)
             if body is None:
+                return
+            if finals and path not in ("/api/login", "/api/logout"):
+                self.json({"error": "决赛数据只读模式。"}, 403)
                 return
             if path not in (
                 "/api/login",

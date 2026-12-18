@@ -1,4 +1,4 @@
-"""Layer 2 (data): official package → canonical tables + quality report.
+"""Layer 2: use knowflow.io.finals for finals v2. Below are the legacy v1 exports.
 
 Import surface for scripts and the CLI; all rules live in ``mapping.py``
 (IDs), ``adapters.py`` (fields), ``quality.py`` (cleaning/report) and

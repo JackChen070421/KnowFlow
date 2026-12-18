@@ -1,0 +1,69 @@
+'use strict';
+const el = id => document.getElementById(id);
+const label = {included:'纳入统计', quarantined:'隔离复核', superseded:'已被修订',
+  pending:'待评分', not_attempted:'未作答', theme_mismatch:'主题不一致',
+  outside_node:'超出测验范围', max_mismatch:'满分不一致', out_of_range:'得分越界',
+  point_total:'分项合计不符', point_set:'评分点不匹配', point_range:'分项得分越界',
+  status_conflict:'状态冲突', missing_answer:'缺少答案', missing_process:'缺少过程',
+  date_review:'日期待核对', answer_review:'答案与评分待核对', repeat_item:'跨节点重做'};
+function add(parent, tag, text) {
+  const item = document.createElement(tag);
+  item.textContent = text;
+  parent.append(item);
+  return item;
+}
+function show(data) {
+  const teacher = data.role === 'teacher';
+  el('info').textContent = [data.dataset_id, 'v' + data.schema_version,
+    teacher ? '教师视图' : '我的作答', '只读 · 展开查看原始作答，分数保留原值'].join('　');
+  if (teacher) {
+    const {formal:f, supplement:s} = data.quality;
+    el('stats').hidden = false;
+    add(el('stats'),'div', '正式测验　' + f.participants + ' 人 · ' + f.rows + ' 条原始记录 · ' + f.events +
+      ' 个事件 · ' + f.included + ' 条纳入 · ' + f.quarantined + ' 条隔离 · ' + f.pending + ' 条待评分 · ' + f.not_attempted + ' 条未作答');
+    add(el('stats'),'div', '补充练习　' + s.participants + ' 人 · ' + s.included + ' 条纳入 · ' + s.repeats + ' 次重做 · 与正式测验分开统计');
+  } else {
+    for (const opt of [...el('decision').options]) if (['review','superseded'].includes(opt.value)) opt.remove();
+  }
+  let page = 0;
+  const size = 12;
+  function draw() {
+    const stage = el('stage').value, filter = el('decision').value, query = el('search').value.trim().toUpperCase();
+    const rows = data.attempts.filter(r => (!stage || r.node_id === stage)
+      && (!filter || (filter === 'review' ? r.flags?.length : r.decision === filter))
+      && [r.student_id, r.material_id, r.record_id].some(id => id.toUpperCase().includes(query)));
+    el('list').replaceChildren();
+    if (!rows.length) add(el('list'),'p','没有符合条件的记录');
+    for (const r of rows.slice(page*size, (page+1)*size)) {
+      const details = add(el('list'),'details','');
+      const summary = add(details,'summary','');
+      summary.className = 'row';
+      const state = label[r.decision] || label[r.status];
+      for (const text of ['›  ' + r.student_id,r.node_id,r.material_id,r.record_id,
+        r.score === null ? '—' : r.score + ' / ' + r.max_score,state]) add(summary,'span',text);
+      add(details,'pre',[data.questions[r.material_id], '作答　' + (r.answer_raw || '未提供'),
+        r.process_raw, r.point_scores.map(p => p.point_id + ' = ' + p.score).join('　')].filter(Boolean).join('\n'));
+      if (teacher) {
+        add(details,'div', (r.node_id === 'N03' ? '补充作答' : '正式作答') + ' · 逻辑行 ' + r.source_row + ' · 修订 ' +
+          r.revision + (r.superseded_by ? ' → ' + r.superseded_by : ''));
+        if (r.flags.length) add(details,'div',r.flags.map(key => label[key] || key).join(' · ')).className = 'warning';
+      }
+    }
+    el('count').textContent = rows.length + ' 条　' + (page+1) + ' / ' + Math.max(1,Math.ceil(rows.length/size));
+    el('prev').disabled = page === 0;
+    el('next').disabled = (page+1)*size >= rows.length;
+  }
+  for (const id of ['stage','decision','search']) el(id).oninput = () => { page=0; draw(); };
+  el('prev').onclick = () => { page--; draw(); };
+  el('next').onclick = () => { page++; draw(); };
+  draw();
+}
+el('logout').onclick = async () => {
+  await fetch('/api/logout',{method:'POST',headers:{'X-KnowFlow-Logout':'1','Content-Type':'application/json'},body:'{}'});
+  location.replace('/login');
+};
+fetch('/api/finals').then(r => {
+  if (r.status === 401) location.replace('/login');
+  if (!r.ok) throw Error();
+  return r.json();
+}).then(show).catch(() => { el('info').textContent = '读取失败，请检查本机服务并重新登录。'; });

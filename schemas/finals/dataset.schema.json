@@ -1,0 +1,555 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://knowflow.local/schemas/finals/dataset.schema.json",
+  "title": "KnowFlow Finals canonical dataset",
+  "description": "Versioned local canonical interface for the finals.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "dataset_id",
+    "sources",
+    "indicators",
+    "materials",
+    "students",
+    "nodes",
+    "attempts",
+    "quality"
+  ],
+  "properties": {
+    "schema_version": {
+      "const": "2.0.0"
+    },
+    "dataset_id": {
+      "enum": [
+        "finals-public",
+        "finals-eval"
+      ]
+    },
+    "sources": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "path",
+          "sha256",
+          "rows"
+        ],
+        "properties": {
+          "path": {
+            "type": "string",
+            "minLength": 1
+          },
+          "sha256": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{64}$"
+          },
+          "rows": {
+            "type": "integer",
+            "minimum": 0
+          }
+        }
+      },
+      "minItems": 6
+    },
+    "indicators": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/indicator"
+      },
+      "minItems": 1
+    },
+    "materials": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/material"
+      },
+      "minItems": 1
+    },
+    "students": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/student"
+      },
+      "minItems": 1
+    },
+    "nodes": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/node"
+      },
+      "minItems": 1
+    },
+    "attempts": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/attempt"
+      },
+      "minItems": 0
+    },
+    "quality": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "formal",
+        "supplement"
+      ],
+      "properties": {
+        "formal": {
+          "$ref": "#/$defs/counts"
+        },
+        "supplement": {
+          "$ref": "#/$defs/counts"
+        }
+      }
+    }
+  },
+  "$defs": {
+    "indicator": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "indicator_id",
+        "theme_id",
+        "theme",
+        "goal",
+        "description",
+        "standard_id",
+        "standard_pages",
+        "textbook_pages"
+      ],
+      "properties": {
+        "indicator_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "theme_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "theme": {
+          "type": "string",
+          "minLength": 1
+        },
+        "goal": {
+          "type": "string",
+          "minLength": 1
+        },
+        "description": {
+          "type": "string",
+          "minLength": 1
+        },
+        "standard_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "standard_pages": {
+          "type": "string"
+        },
+        "textbook_pages": {
+          "type": "string"
+        }
+      }
+    },
+    "point": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "point_id",
+        "label",
+        "max_score"
+      ],
+      "properties": {
+        "point_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "label": {
+          "type": "string",
+          "minLength": 1
+        },
+        "max_score": {
+          "type": "integer",
+          "minimum": 1
+        }
+      }
+    },
+    "material": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "material_id",
+        "theme_id",
+        "kind",
+        "format",
+        "content",
+        "options",
+        "answer",
+        "explanation",
+        "max_score",
+        "rubric",
+        "indicator_ids",
+        "involved_indicator_ids",
+        "source"
+      ],
+      "properties": {
+        "material_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "theme_id": {
+          "type": "string"
+        },
+        "kind": {
+          "enum": [
+            "question",
+            "card",
+            "textbook"
+          ]
+        },
+        "format": {
+          "type": "string"
+        },
+        "content": {
+          "type": "string"
+        },
+        "options": {
+          "type": "string"
+        },
+        "answer": {
+          "type": "string"
+        },
+        "explanation": {
+          "type": "string"
+        },
+        "max_score": {
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "rubric": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/point"
+          },
+          "minItems": 0
+        },
+        "indicator_ids": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          },
+          "minItems": 0,
+          "uniqueItems": true
+        },
+        "involved_indicator_ids": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          },
+          "minItems": 0,
+          "uniqueItems": true
+        },
+        "source": {
+          "type": "string"
+        }
+      }
+    },
+    "student": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "student_id",
+        "class_id",
+        "grade"
+      ],
+      "properties": {
+        "student_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "class_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "grade": {
+          "type": "integer",
+          "minimum": 1
+        }
+      }
+    },
+    "node": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "node_id",
+        "kind",
+        "date",
+        "theme_ids",
+        "description",
+        "material_ids"
+      ],
+      "properties": {
+        "node_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "kind": {
+          "enum": [
+            "formal",
+            "supplement"
+          ]
+        },
+        "date": {
+          "type": "string",
+          "format": "date"
+        },
+        "theme_ids": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          },
+          "minItems": 0,
+          "uniqueItems": true
+        },
+        "description": {
+          "type": "string"
+        },
+        "material_ids": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          },
+          "minItems": 0,
+          "uniqueItems": true
+        }
+      }
+    },
+    "attempt": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "record_id",
+        "event_id",
+        "revision",
+        "student_id",
+        "node_id",
+        "material_id",
+        "theme_id",
+        "source",
+        "source_row",
+        "submitted_at",
+        "status",
+        "score",
+        "max_score",
+        "point_scores",
+        "answer_raw",
+        "process_raw",
+        "answer_normalized",
+        "process_lines",
+        "decision",
+        "superseded_by",
+        "flags"
+      ],
+      "properties": {
+        "record_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "event_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "revision": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "student_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "node_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "material_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "theme_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "source": {
+          "enum": [
+            "formal",
+            "supplement"
+          ]
+        },
+        "source_row": {
+          "type": "integer",
+          "minimum": 2
+        },
+        "submitted_at": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "status": {
+          "enum": [
+            "scored",
+            "pending",
+            "not_attempted"
+          ]
+        },
+        "score": {
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "max_score": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "point_scores": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "point_id",
+              "score"
+            ],
+            "properties": {
+              "point_id": {
+                "type": "string",
+                "minLength": 1
+              },
+              "score": {
+                "type": "integer"
+              }
+            }
+          },
+          "minItems": 0
+        },
+        "answer_raw": {
+          "type": "string"
+        },
+        "process_raw": {
+          "type": "string"
+        },
+        "answer_normalized": {
+          "type": "string"
+        },
+        "process_lines": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          },
+          "minItems": 0
+        },
+        "decision": {
+          "enum": [
+            "included",
+            "unscored",
+            "superseded",
+            "quarantined"
+          ]
+        },
+        "superseded_by": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "flags": {
+          "type": "array",
+          "items": {
+            "enum": [
+              "theme_mismatch",
+              "outside_node",
+              "max_mismatch",
+              "out_of_range",
+              "point_total",
+              "point_range",
+              "point_set",
+              "status_conflict",
+              "answer_review",
+              "missing_process",
+              "date_review",
+              "repeat_item",
+              "missing_answer"
+            ]
+          },
+          "minItems": 0,
+          "uniqueItems": true
+        }
+      }
+    },
+    "counts": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "rows",
+        "events",
+        "scored",
+        "pending",
+        "not_attempted",
+        "superseded",
+        "quarantined",
+        "included",
+        "participants",
+        "repeats"
+      ],
+      "properties": {
+        "rows": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "events": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "scored": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "pending": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "not_attempted": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "superseded": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "quarantined": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "included": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "participants": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "repeats": {
+          "type": "integer",
+          "minimum": 0
+        }
+      }
+    }
+  }
+}

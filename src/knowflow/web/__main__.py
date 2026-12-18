@@ -4,6 +4,7 @@ import argparse
 import webbrowser
 from pathlib import Path
 
+from knowflow.io.errors import AdaptError
 from knowflow.web.auth import (
     DEFAULT_PASSWORD,
     AuthStore,
@@ -41,13 +42,24 @@ def main() -> int:
         help="rebuild with rule templates only",
     )
     parser.add_argument("--run", type=Path, help="复用 artifacts/web 中已有的整套运行目录")
+    parser.add_argument("--finals", action="store_true", help="只读决赛数据，禁用旧画像与推荐")
     args = parser.parse_args()
+    if args.finals and (args.run or args.llm):
+        parser.error("--finals cannot use --run or --llm")
     auth = None
     try:
-        users_path = args.users or default_users_path()
-        thresholds = None if args.no_auth else read_policy_thresholds(users_path)
-        run = args.run or prepare(refresh=args.refresh, llm=args.llm, thresholds=thresholds)
-        snapshot = load_dashboard(run)
+        if args.finals:
+            from knowflow.contracts import repo_root
+            from knowflow.io import finals
+
+            users_path = args.users or default_users_path().with_name("finals-users.json")
+            run = repo_root() / "data/interim" / finals.PUBLIC
+            snapshot = finals.run(verify=not args.refresh)
+        else:
+            users_path = args.users or default_users_path()
+            thresholds = None if args.no_auth else read_policy_thresholds(users_path)
+            run = args.run or prepare(refresh=args.refresh, llm=args.llm, thresholds=thresholds)
+            snapshot = load_dashboard(run)
         if not args.no_auth:
             student_id = snapshot["students"][0]["student_id"] if snapshot["students"] else "S001"
             auth = AuthStore(users_path, student_id)
@@ -66,6 +78,7 @@ def main() -> int:
             snapshot,
             args.port,
             auth=auth,
+            finals=args.finals,
             thresholds_provider=(auth.policy_thresholds if auth is not None else None),
         )
     except OSError as exc:
@@ -78,7 +91,7 @@ def main() -> int:
         else:
             print(f"Dashboard could not start: {exc}", flush=True)
         return 1
-    except ValueError as exc:
+    except (ValueError, AdaptError) as exc:
         print(f"Dashboard could not start: {exc}", flush=True)
         return 1
     entry = "/login" if auth is not None else "/teacher"

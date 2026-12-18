@@ -36,6 +36,7 @@ REQUIRED_DIRS: tuple[str, ...] = (
 )
 
 REQUIRED_FILES: tuple[str, ...] = (
+    "AGENTS.md",
     "AGENT.md",
     "README.md",
     "shortcuts.md",
@@ -53,6 +54,10 @@ REQUIRED_FILES: tuple[str, ...] = (
     "scripts/validate_canonical.py",
     "scripts/export_digest.py",
     "data/manifests/official-v1.expected.json",
+    "data/manifests/finals-public.expected.json",
+    "data/manifests/finals-public.structure.json",
+    "schemas/finals/dataset.schema.json",
+    "schemas/finals/README.md",
     "schemas/input/nodes.schema.json",
     "schemas/input/record_details.schema.json",
     "examples/README.md",

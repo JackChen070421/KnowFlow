@@ -1,12 +1,18 @@
 # data/ · 本机数据（第 2 层，默认不入库）
 
-> 最后更新：2026-11-09
+> 最后更新：2026-12-18
 > **这里的数据不进 Git、不进 LLM、不进公开仓库。**
 > 仓库只保留目录与 `.gitkeep`；`data/raw/official-v1/` 下有本机的官方资料包副本，被 Git 忽略。
 
 ---
 
-## 0. 当前数据集（`official-v1`）
+## 总决赛 · 默认批次 finals-public
+
+按 [主入口](../README.md) 复制资料包并核对 23 份文件。总决赛原件路径为 `raw/<dataset_id>/4_赛题数据/模拟学情数据/`。只读取六张业务 CSV，Excel、字典、模板与示例不重复入账。输出 `interim/<dataset_id>/dataset.json` 含学生原文，禁止跟踪或外传。
+
+同机保留 official-v1 便于回归。切换评测批时显式传 `--dataset-id finals-eval`，仅接受独立目录。决赛落地禁止 --force，评测禁止导出共享指纹。换版需先在受限目录保存旧批，核对更新说明和明细差异，复核后更新公开包结构与产物基准。切勿把评测记录写入公开包。
+
+## 0. 企业赛归档（`official-v1`）
 
 官方资料包已原样落地：`data/raw/official-v1/`，**21 个文件 / 73.0 MB**，目录结构与文件名均未修改，内容逐文件哈希比对一致。
 
@@ -17,9 +23,9 @@
 ```powershell
 # 1) 从赛题组统一渠道拿到 赛题资料包，解压到任意路径
 # 2) 落地 + 生成指纹（本机 manifest 进 gitignore，不进库）
-python scripts/ingest_raw.py --source "D:\赛题数据"
+python scripts/ingest_raw.py --dataset-id official-v1 --source "D:\赛题数据"
 # 3) 自检：默认对照已入库的 data/manifests/official-v1.structure.json
-python scripts/ingest_raw.py --check
+python scripts/ingest_raw.py --dataset-id official-v1 --check
 # 4) 确认没有进库
 python scripts/check_contracts.py
 ```
@@ -41,12 +47,12 @@ CHECK OK dataset_id=official-v1 files=21 bytes=76518706
 
 > 为什么 `data/manifests/` 可以入库而 `data/raw/` 不行：前者只有哈希与计数，泄露不了内容；后者是**材料本身**。`.gitignore` 里为此开了一条精确例外 `!data/manifests/*.structure.json`，`data/raw/**` 依然全封闭。
 
-**官方材料换版本时**（赛方更新了包）：`python scripts/ingest_raw.py --source "<新路径>" --force --export-structure` 重新钉住指纹，并在 PR 说明变了几行、为什么。**不要**为了过检查去手改这份清单——`pytest` 里有针对 21 个文件、806 行记录的锁定断言。
+**官方材料换版本时**（赛方更新了包）：`python scripts/ingest_raw.py --dataset-id official-v1 --source "<新路径>" --force --export-structure` 重新钉住指纹，并在 PR 说明变了几行、为什么。**不要**为了过检查去手改这份清单——`pytest` 里有针对 21 个文件、806 行记录的锁定断言。
 
 如果只想临时对照别人的一份：
 
 ```powershell
-python scripts/ingest_raw.py --check --expected "D:\收到的\manifest.json"
+python scripts/ingest_raw.py --dataset-id official-v1 --check --expected "D:\收到的\manifest.json"
 ```
 
 | 内容 | 文件 | 说明 |
@@ -75,8 +81,8 @@ git status --porcelain
 ## 0.1 数据处理（本机，official-v1）
 
 ```powershell
-python scripts/ingest_raw.py --source "D:\competition\2026NOV\赛题数据"
-python scripts/ingest_raw.py --check
+python scripts/ingest_raw.py --dataset-id official-v1 --source "D:\competition\2026NOV\赛题数据"
+python scripts/ingest_raw.py --dataset-id official-v1 --check
 python scripts/build_canonical.py --dataset-id official-v1
 python scripts/validate_canonical.py --dataset-id official-v1
 python scripts/export_digest.py --check

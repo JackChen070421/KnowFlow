@@ -5,13 +5,52 @@
 > **学情诊断与个性化学习智能体** · “智慧学伴”赛道
 > 第二届北京市大学生“人工智能+”创新大赛
 
+## 2026-12-18 · 进入总决赛
+
+第一阶段交付清洗、标准化和双端只读核查。开发批 `finals-public` 为默认，独立评测用 `finals-eval`。旧版知识图谱、画像、推荐和反馈仅用于回放。新数据不参与旧模型计算。
+
+### 快速自检（新成员与 AI，无需赛题包）
+
+打开 [AGENTS.md](AGENTS.md) 和 [AGENT.md](AGENT.md) 确认任务边界。在仓库根目录使用 Python 3.11–3.13。首次可用 `uv sync --frozen --extra dev` 创建环境，或使用已有虚拟环境执行 `python -m pip install -e ".[dev]"`。下方命令使用已激活的项目环境，未激活时可把 `python` 换成 `uv run --frozen --extra dev python`。
+
+```powershell
+git status -sb
+python scripts/check_contracts.py
+python scripts/check_examples.py
+python -m pytest -q tests/io/test_finals.py
+```
+
+预期契约和合成样例检查通过，决赛用例全部通过。提交前再跑 `python -m ruff check .` 和 `python -m pytest`。前端改动同时跑 `node --test tests/web/*.test.mjs`。不需要模型密钥。
+
+### 本机复验（已有赛题包）
+
+只在首次落地时执行第一行。已落地直接从第二行开始，不要覆盖原包。
+
+```powershell
+python scripts/ingest_raw.py --source "<总决赛赛题资料包>"
+python scripts/ingest_raw.py --check
+python scripts/build_canonical.py
+python scripts/validate_canonical.py
+python scripts/check_contracts.py
+python -m pytest tests/io/test_finals.py
+```
+
+Windows 双击 `start-dashboard.cmd` 打开决赛核查页，或运行 `python -m knowflow.web --finals`。默认启动会重算并逐字节比对，数据不一致时拒绝展示。教师可按学生、题号、记录编号、处理结果和节点筛选，学生只看本人最新版本。首次启动创建独立的 `data/auth/finals-users.json`，本机演示账号为 teacher 和公开包首名学生 F01，初始密码 123456。仅在本机使用。
+
+- 当前接口见 [决赛契约](schemas/finals/README.md)，唯一标准化产物为 `data/interim/<dataset_id>/dataset.json`。Git 仅跟踪公开包指纹和聚合基准。
+- 独立评测包按相同目录结构接入，上述前四个命令各追加 `--dataset-id finals-eval`。只在本机验证，网页不开放该批次。实际目录及表头以发放为准。
+- 回放企业赛可运行 `start-dashboard.cmd -Legacy`，原 Python Web 命令不加 `--finals` 仍走企业赛。两套数据、账号及结果分开存放。
+- 下列既有功能说明归于企业赛。决赛的图谱、学生画像、诊断类别和推荐仍待开发。
+
+## 企业赛架构与功能归档
+
 KnowFlow 把课程材料、题目、学生作答记录，变成三样可核对的东西：
 
 1. **知识底座**：课标 → 知识点 → 材料 → Q-matrix → 先修/易混关系；
 2. **学情画像**：五态证据（含 `pending`）、覆盖度、Beta-Binomial 掌握度、问题清单；
 3. **学习建议**：`issue_id` → `material_id` → `reason` → `check` → `seq`。
 
-> 当前状态：**任务1/2/3 的基础流程都已实现**。可在本机完成 canonical 数据适配、知识底座生成、按节点的个人/班级画像、规则版学习建议，以及三层的复算与证据回查；LLM 文字层已接入但**默认关闭**，只改写 `reason`/`check` 的文字，关闭或调用失败时自动回退模板。
+> 企业赛归档状态：**任务1/2/3 的基础流程都已实现**。可在本机完成 canonical 数据适配、知识底座生成、按节点的个人/班级画像、规则版学习建议，以及三层的复算与证据回查；LLM 文字层已接入但**默认关闭**，只改写 `reason`/`check` 的文字，关闭或调用失败时自动回退模板。
 > 入口：[`AGENT.md`](AGENT.md) · 数据契约：[`schemas/CONTRACT.md`](schemas/CONTRACT.md) · Git 操作：[`shortcuts.md`](shortcuts.md)
 
 ---
@@ -90,7 +129,7 @@ KnowFlow 把课程材料、题目、学生作答记录，变成三样可核对�
 
 ### 启动与其他功能
 
-已增加独立展示层 `src/knowflow/web/`，复用任务 1/2/3，不修改公共 schema。**Windows 上双击根目录 `start-dashboard.cmd`**，等待启动窗口出现地址后，浏览器会自动打开**登录页** `/login`。运行时保留启动窗口；结束后按 `Ctrl+C`。
+已增加独立展示层 `src/knowflow/web/`，复用任务 1/2/3，不修改公共 schema。**企业赛回放运行 `start-dashboard.cmd -Legacy`**，等待启动窗口出现地址后，浏览器会自动打开**登录页** `/login`。运行时保留启动窗口；结束后按 `Ctrl+C`。
 
 登录采用本机账号：首次启动会生成 `data/auth/users.json`（Git 忽略，密码为 scrypt 哈希）。默认账号为教师 `teacher` 与学生 `S001`，初始密码都是 `123456`；登录成功后，教师进入 `/teacher`，学生进入 `/student` 并锁定为本人数据。会话保存在进程内存中（HttpOnly + SameSite 严格），关闭启动窗口即失效；学生快照在服务端裁剪，只下发本人画像、作答与建议以及班级聚合，原始作答证据与教师设置接口对学生账号返回 403。忘记账号时删除 `data/auth/users.json` 后重新启动即可重建。
 
@@ -156,7 +195,7 @@ Set-Location 'D:\桌面\KnowFlow'
 
 | 层 | 目录/模块 | 作用 | 现状 |
 |---|---|---|---|
-| **1 契约层** | `schemas/` | 定义输入 CSV、输出 JSON、LLM 边界；多人协作的接口 | ✅ 22 schemas |
+| **1 契约层** | `schemas/` | 定义输入 CSV、输出 JSON、LLM 边界；多人协作的接口 | ✅ 24 schemas |
 | **2 数据层** | `data/`、`src/knowflow/io/` | `raw → canonical → interim`；隔离官方格式，原始数据不出本机 | ✅ 适配层 + 10 张 canonical 表 |
 | **3 知识层** | `src/knowflow/knowledge/` | 课标/知识点/材料/Q-matrix/先修与易混图 → `knowledge_base.json` | ✅ 生成与校验、本机课标/关系标注接入；教学内容需人工复核 |
 | **3b 图谱层** | `knowledge/`、`src/knowflow/knowledge/graph.py` | 教材细目图谱：稳定边 ID、类型、来源、审核状态；前端与建议共用 | ✅ 方向二；18 条关系待人工复核 |
@@ -165,7 +204,7 @@ Set-Location 'D:\桌面\KnowFlow'
 | **4c 反馈层** | `src/knowflow/feedback/` | 教学调整、学生反馈、补充证据、重新诊断差异 | ✅ 方向五（本机事件账本） |
 | **5 建议层** | `src/knowflow/recommend/` | 材料检索、先修约束、学习路径、完成条件、可解释 probe 评分、validator | ✅ 规则版（模板生成、可复算；`--llm` 只润色 `reason`/`check`） |
 | **6 LLM 边缘层** | `src/knowflow/llm/`、`schemas/llm/` | 只读 `llm_summary`，写 `reason`/`check`/摘要；数字锁、ID 锁、重试 2 次降级模板 | ✅ 可选，默认关闭 |
-| **7 验证层** | `scripts/`、`tests/`、`src/knowflow/diagnosis/validation.py`、`src/knowflow/recommend/validation.py`、`src/knowflow/llm/guard.py` | 格式检查 + 数据复检 + 契约测试 + 诊断/建议复算 → `validation_report` | ✅ 核心检查脚本 + 242 tests |
+| **7 验证层** | `scripts/`、`tests/`、`src/knowflow/diagnosis/validation.py`、`src/knowflow/recommend/validation.py`、`src/knowflow/llm/guard.py` | 格式检查 + 数据复检 + 契约测试 + 诊断/建议复算 → `validation_report` | ✅ 核心检查脚本 + 513 Python 测试 + 73 项前端测试 |
 | **8 协作层** | `AGENT.md`、`README.md`、`shortcuts.md`、`.github/` | 准则、分工、分支/PR、CI、事故处理 | ✅ |
 
 **数据流**：
@@ -187,7 +226,7 @@ data/raw → 适配层(io) → data/interim → knowledge → diagnosis → reco
 
 | 脚本 | 作用 | 成功标志 |
 |---|---|---|
-| `scripts/check_contracts.py` | 必需目录/文件、schema 解析与 `$id` 唯一、`data/raw` 与 `data/interim` 下的文件**必须被 Git 忽略**、`.gitignore` 规则 | `OK (18 schemas)` |
+| `scripts/check_contracts.py` | 必需目录/文件、schema 解析与 `$id` 唯一、`data/raw` 与 `data/interim` 下的文件**必须被 Git 忽略**、`.gitignore` 规则 | `OK (24 schemas)` |
 | `scripts/check_examples.py` | `examples/synthetic/input/` 10 张 CSV 的表头、必填、类型、主键、逐行 schema | `OK (10 tables)` |
 | `scripts/validate_outputs.py` | 一份 JSON 对一份 schema | `OK (0 errors)` |
 | `scripts/ingest_raw.py` | 官方材料落地 + `sha256`/行数指纹；`--check` 对照入库的 `data/manifests/*.structure.json` 自检；`--export-structure` 重新钉指纹 | `INGEST OK` / `CHECK OK` |
@@ -566,7 +605,7 @@ KnowFlow/data/
 
 **接数据 5 步**：
 
-1. 原样放：`python scripts/ingest_raw.py --source "<赛题资料包路径>"`，一步完成复制 + 指纹，不改列名。
+1. 原样放：`python scripts/ingest_raw.py --dataset-id official-v1 --source "<赛题资料包路径>"`，一步完成复制 + 指纹，不改列名。
 2. 留字典：数据字典/字段说明随包一起放（脚本按原结构复制，`字段说明.csv` 已在包内）。
 3. 记 manifest：脚本自动写 `data/raw/<dataset_id>/manifest.json`（`sha256` + 行数 + 字节数）。
 4. 写适配：在 `src/knowflow/io/` 把官方列名映射到 canonical，输出到 `data/interim/<dataset_id>/`。

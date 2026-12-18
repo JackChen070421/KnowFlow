@@ -1,0 +1,38 @@
+{
+  "dataset_id": "finals-public",
+  "schema_version": "2.0.0",
+  "sha256": "8b32efb57ebfca01f173ecc3e3db06d4e77845981b72ede12cc25d514b0af5be",
+  "counts": {
+    "students": 40,
+    "indicators": 11,
+    "materials": 88,
+    "nodes": 3,
+    "attempts": 1091
+  },
+  "quality": {
+    "formal": {
+      "rows": 1037,
+      "events": 1030,
+      "scored": 1021,
+      "pending": 4,
+      "not_attempted": 5,
+      "included": 1016,
+      "quarantined": 5,
+      "superseded": 7,
+      "participants": 40,
+      "repeats": 0
+    },
+    "supplement": {
+      "rows": 54,
+      "events": 54,
+      "scored": 54,
+      "pending": 0,
+      "not_attempted": 0,
+      "included": 54,
+      "quarantined": 0,
+      "superseded": 0,
+      "participants": 12,
+      "repeats": 6
+    }
+  }
+}

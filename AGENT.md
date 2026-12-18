@@ -1,11 +1,33 @@
 # AGENT.md — KnowFlow 协作入口
 
 > 适用：所有参与 KnowFlow 的人与 AI Agent。
-> 最后更新：2026-11-17 · v0.25
-> 阅读顺序：本文件 → [`README.md`](README.md) → [`CHANGELOG.md`](CHANGELOG.md)（最近改了什么）→ [`schemas/CONTRACT.md`](schemas/CONTRACT.md) → 你的任务。
+> 最后更新：2026-12-18 · 总决赛 M1 / canonical 2.0.0
+> 先读下方总决赛入口与首次接手，再按任务查阅对应文件。自动发现入口为 [AGENTS.md](AGENTS.md)。
 > Git/GitHub 操作见 [`shortcuts.md`](shortcuts.md)；不要一上来通读全仓。
 
-## 0. 30 秒总览
+## 总决赛 M1 · 当前工作入口
+
+1. 先读 [决赛接口](schemas/finals/README.md) 与机器 schema，再看 [本机复现命令](README.md)。下文旧版层次、旧学情产物和命令用于企业赛回归。
+2. 只在 io/finals_input.py 解析赛方 CSV。cleaning/finals.py 负责修订、引用、异常和证据质量。io/finals.py 负责契约校验、快照、指纹和公开读取入口。web/finals.py 只投影授权字段。任何原始文本、学生行和账号不得进入日志、Git、模型或外部服务。
+3. 后续图谱只取 indicators / materials / nodes。作答模块通过 finals.records 选择视图；默认只读正式有效评分，保存原判断后才能合并 N03。不得按最大日期取正式节点，不得使用旧 ID 偏移或按学生编号写规则。知识与诊断各自在新 schema 下扩展，禁止给数据层反向塞入画像。
+4. 先改 schema 和合成回归用例，再改实现。验收运行 check_contracts、check_examples、ruff、pytest 和 Node 测试。持有公开包时另跑 ingest_raw --check、build_canonical、validate_canonical、python -m knowflow.web --finals --prepare-only --no-auth。默认校验会锁定公开结果，不能通过刷新指纹掩盖回归。
+5. 评测批完全独立，禁止取公开学生、自动合并本地练习或向评测目录回写答案。入库只允许公开包结构和数据产物聚合指纹。无人工核准不得对外提交。
+
+### 首次接手
+
+- 从 [README 快速自检](README.md) 开始。只装开发依赖即可跑合成测试，CI 不依赖本机赛题包。数据缺失时继续完成合成回归，交接注明真实批次尚未验证。
+- 确认分支、已有修改及正在改动的契约。每个任务独立分支，基于远端 main 开始新任务，正在开发的分支先了解上游差异。多人并行时约定各自负责的模块，跨模块变更先说明受影响的消费方。
+
+| 工作内容 | 优先阅读 | 交接要点 |
+| --- | --- | --- |
+| 数据与复验 | [决赛契约](schemas/finals/README.md)、[合成用例](tests/io/test_finals.py) | 说明质量口径与公开基准是否变化，禁止改原始分数 |
+| 图谱与作答分析 | [读取接口](src/knowflow/io/finals.py)、[字段定义](schemas/finals/dataset.schema.json) | 以批次和原生 ID 连接，区分题级指标、评分点与解题过程 |
+| 前端与权限 | [按角色投影](src/knowflow/web/finals.py)、[核查页](src/knowflow/web/static/finals.js) | 教师可核查，学生仅见本人，不下发全量快照 |
+| 交付与评审 | [变更记录](CHANGELOG.md)、[PR 模板](.github/pull_request_template.md) | 填验证命令、失败与未验证项、兼容性、回退方法 |
+
+决赛使用 `finals-public` 和 `finals-eval`。下文的十表、D 系编号和旧任务命令只适用于 `official-v1`。通用协作和数据安全规则继续生效。
+
+## 0. 企业赛能力总览
 
 KnowFlow 是“智慧学伴”赛道的学情诊断与个性化学习智能体。输入课程材料、题目、学生作答记录，输出：
 
@@ -94,8 +116,8 @@ KnowFlow/
 | 步骤 | 命令 | 期望输出 |
 |---|---|---|
 | 1. 取材料 | 赛题组统一渠道获取 `赛题资料包`，解压到本机任意路径 | 目录内含 `1_赛题规则.pdf` |
-| 2. 落地 | `python scripts/ingest_raw.py --source "<上一步路径>"` | `INGEST OK dataset_id=official-v1 files=21 bytes=76518706` |
-| 3. 自检 | `python scripts/ingest_raw.py --check` | `CHECK OK ...` + `compared against .../data/manifests/official-v1.structure.json` |
+| 2. 落地 | `python scripts/ingest_raw.py --dataset-id official-v1 --source "<上一步路径>"` | `INGEST OK dataset_id=official-v1 files=21 bytes=76518706` |
+| 3. 自检 | `python scripts/ingest_raw.py --dataset-id official-v1 --check` | `CHECK OK ...` + `compared against .../data/manifests/official-v1.structure.json` |
 | 4. 验不进库 | `python scripts/check_contracts.py` | `files under data/raw, data/interim, data/reviews, data/progress and data/feedback are git-ignored` |
 | 5. 处理数据 | `python scripts/build_canonical.py --dataset-id official-v1` | `ADAPT OK` + 10 表行数（3/9/65/63/9/40/2/799/806/0） |
 | 6. 复检 | `python scripts/validate_canonical.py --dataset-id official-v1` | `VALIDATE OK dataset_id=official-v1 tables=10 records=799` |
@@ -291,6 +313,7 @@ $env:PYTHONPATH='src'; python -m knowflow.cli check
 
 | 版本 | 日期 | 变更 |
 |---|---|---|
+| 决赛 M1 | 2026-12-18 | 清洗与标准化 v2、分批复验、正式与补充证据隔离、只读核查。企业赛归档为 official-v1 |
 | v0.35 | 2026-11-27 | AI 学伴拿到 WebUI 地图（`llm/ui_guide.py`）与当前页面 `context.view`：教师/学生两套指路、学生端不含教师工具；`tests/diagnosis/test_ui_guide.py` 与前端标签逐项对齐，界面改动未同步即失败；数字界面名按整名豁免；测试 498 项（497 passed + 1 xfail） |
 | v0.34 | 2026-11-26 | 事实审计与多轮隔离：中文数字进审计、历史回答数字不再进白名单、`dialogue`（指代/冲突/补充/clarify）、零记录缺口、结构化验收五类（`scripts/check_acceptance.py`）；测试 440 项 + 1 xfail |
 | v0.33 | 2026-11-26 | 学情对话：`llm/intent.py` 意图识别（7 类 + 复合 + 提问形式）、事实卡分 `weak_signal`/`evidence_gap`、`llm/audit.py` 按语境判数字与绝对结论、兜底按意图作答、失败分类写进 `trace.guard`；测试 372 项 |

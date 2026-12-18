@@ -1,4 +1,10 @@
-# 数据契约（contract v0.10；输入表 canonical 仍为 v0.4.0）
+# 数据契约 · 总决赛里程碑 v2.0
+
+总决赛入口为 [canonical 2.0.0](finals/README.md) 与 [机器契约](finals/dataset.schema.json)。独立命名空间，原生编号只在 dataset_id 内唯一。正式测验与补充作答分开取数。下游禁止使用目录最新时间、旧版编号偏移或旧画像推断当前批次。每次改动先更新契约与合成用例，再运行构建、重算及隔离检查。
+
+## 企业赛归档（contract v0.10；输入表 canonical v0.4.0）
+
+以下仅适用于 official-v1。
 
 本机变式训练新增独立存储契约，见 [training.md](training.md)。不改变 canonical 和正式诊断口径。
 

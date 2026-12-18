@@ -12,7 +12,7 @@ Stdlib only: it must run on a fresh machine before ``pip install -e .``.
 Usage
 -----
     python scripts/ingest_raw.py --source "D:\\赛题数据"
-    python scripts/ingest_raw.py --source "D:\\赛题数据" --force
+    python scripts/ingest_raw.py --dataset-id finals-eval --source "<evaluation package>"
     python scripts/ingest_raw.py --check
     python scripts/ingest_raw.py --check --expected teammate/manifest.json
 
@@ -32,7 +32,7 @@ import sys
 import zipfile
 from pathlib import Path
 
-DATASET_ID = "official-v1"
+DATASET_ID = "finals-public"
 PACKAGE_MARKER = "1_赛题规则.pdf"  # 只在资料包根目录出现，用来识别源路径
 LOOSE_FILE = "资料说明.txt"        # 与资料包同级、需要一并归档的说明
 MANIFEST = "manifest.json"
@@ -150,7 +150,17 @@ def describe_change(expected: list[dict], actual: list[dict]) -> list[str]:
 
 def cmd_ingest(args: argparse.Namespace) -> int:
     root = repo_root()
-    source, loose = resolve_source(Path(args.source))
+    if args.dataset_id == "official-v1":
+        source, loose = resolve_source(Path(args.source))
+    else:
+        source = Path(args.source).resolve()
+        if (source / "赛题资料包").is_dir():
+            source = source / "赛题资料包"
+        loose = None
+        if not (source / "4_赛题数据/模拟学情数据/补充作答记录.csv").is_file():
+            raise SystemExit("Expected a finals package containing 4_赛题数据/模拟学情数据/补充作答记录.csv")
+        if args.force or (args.dataset_id == "finals-eval" and args.export_structure):
+            raise SystemExit("Finals data is immutable and evaluation fingerprints stay local.")
     target = root / "data" / "raw" / args.dataset_id
 
     if target.exists() and not args.force:
@@ -180,7 +190,7 @@ def cmd_ingest(args: argparse.Namespace) -> int:
         "received_at": args.received_at,
         "source": "第二届北京市大学生“人工智能+”创新大赛 · “智慧学伴”赛题组",
         "placement": "官方资料包根目录内容原样置于本目录；文件名、目录结构、文件内容均未修改",
-        "data_dictionary_version": "v1",
+        "data_dictionary_version": "v1" if args.dataset_id == "official-v1" else "v2",
         "file_count": len(entries),
         "total_bytes": total,
         "files": entries,
@@ -258,7 +268,7 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
         description="Land the official package under data/raw/ and fingerprint it."
     )
-    parser.add_argument("--dataset-id", default=DATASET_ID)
+    parser.add_argument("--dataset-id", default=DATASET_ID, choices=("finals-public", "finals-eval", "official-v1"))
     parser.add_argument("--source", help="path to 赛题数据/ or 赛题资料包/ (ingest only)")
     parser.add_argument("--received-at", default=None, help="ISO 8601; defaults to now")
     parser.add_argument("--check", action="store_true", help="verify an existing copy instead of copying")

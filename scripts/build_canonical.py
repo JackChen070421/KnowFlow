@@ -1,14 +1,8 @@
 #!/usr/bin/env python3
-"""Build canonical tables from the landed official package.
+"""Build canonical data. Defaults to finals-public (v2 dataset.json).
 
-    python scripts/build_canonical.py --dataset-id official-v1
-    python scripts/build_canonical.py --generated-at 2026-11-10T00:00:00+08:00
-
-Reads ``data/raw/<dataset_id>/`` and writes ``data/interim/<dataset_id>/``
-(9 canonical CSVs + ``data_quality_report.json``).  Both directories are
-git-ignored: the output never leaves the machine.
-
-Exit codes: 0 = OK, 1 = data/validation error, 2 = usage error.
+Use --dataset-id finals-eval for the separate evaluation batch.
+Use --dataset-id official-v1 for the legacy ten CSV tables and quality report.
 """
 
 from __future__ import annotations
@@ -25,17 +19,23 @@ from knowflow.io import AdaptError, run_adapt  # noqa: E402
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
-        description="Official raw CSV → canonical CSV + data_quality_report.json."
+        description="Finals CSV → dataset.json. Use official-v1 for legacy CSV output."
     )
-    parser.add_argument("--dataset-id", default="official-v1")
+    parser.add_argument("--dataset-id", default="finals-public", choices=("finals-public","finals-eval","official-v1"))
     parser.add_argument("--raw", default=None, help="default: data/raw/<dataset_id>")
     parser.add_argument("--out", default=None, help="default: data/interim/<dataset_id>")
     parser.add_argument(
         "--generated-at",
         default=None,
-        help="ISO 8601 timestamp; fixed value makes the run byte-identical",
+        help="legacy only: ISO 8601 timestamp",
     )
     args = parser.parse_args(argv)
+    if args.dataset_id != "official-v1":
+        if args.generated_at:
+            parser.error("--generated-at applies only to official-v1")
+        from knowflow.io.finals import command
+
+        return command(args, verify=False)
 
     raw = Path(args.raw) if args.raw else ROOT / "data" / "raw" / args.dataset_id
     out = Path(args.out) if args.out else ROOT / "data" / "interim" / args.dataset_id

@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="zh-CN"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>KnowFlow · 决赛数据核查</title>
+<link rel="stylesheet" href="/styles.css">
+<style>
+body {overflow:auto; height:auto; background:var(--paper)}
+main {max-width:1140px;margin:4vh auto;padding:0 4vw 3rem}
+header,.filters,.row {display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+header {justify-content:space-between} h1 {font-size:24px;margin:20px 0 10px}
+section {background:white;padding:20px;border-radius:16px;margin:12px 0}
+#stats {line-height:2;color:var(--deep);border-left:4px solid var(--teal)}
+input,select,button {background:white;border:1px solid #ccdcd6;border-radius:8px;padding:9px 12px;font:inherit;color:inherit}
+button {cursor:pointer} button:disabled {opacity:.45;cursor:default}
+summary {cursor:pointer;list-style:none;padding:14px 0}
+summary:hover {color:var(--teal)}
+.row span {min-width:62px} .row span:last-child {margin-left:auto;color:var(--teal)}
+details {border-bottom:1px solid var(--line)}
+details[open] {background:#f5faf7;padding:0 12px 12px}
+pre {font:inherit;white-space:pre-wrap;line-height:1.8;overflow-wrap:anywhere}
+#info {color:#52706c} #list {margin:12px 0} .warning {color:#a04d21}
+</style>
+<script defer src="/finals.js"></script></head>
+<body><main>
+<header><strong>KnowFlow　/　智慧学伴</strong><button id="logout">退出登录</button></header>
+<h1>总决赛 · 作答数据核查</h1><p id="info">正在校验本机数据…</p>
+<section id="stats" hidden></section>
+<section><div class="filters">
+<select id="stage" aria-label="数据来源"><option value="">全部节点</option><option>N01</option><option>N02</option><option value="N03">N03 补充练习</option></select>
+<select id="decision" aria-label="处理结果"><option value="">全部处理结果</option><option value="included">纳入统计</option><option value="unscored">未评分</option><option value="quarantined">隔离复核</option><option value="superseded">已被修订</option><option value="review">有核查标记</option></select>
+<input type="search" id="search" placeholder="学生、题号或记录编号" aria-label="按编号查找">
+</div>
+<div id="list"></div>
+<header><button id="prev">上一页</button><span id="count" aria-live="polite"></span><button id="next">下一页</button></header>
+</section>
+</main></body></html>

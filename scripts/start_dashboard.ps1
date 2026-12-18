@@ -1,6 +1,7 @@
 param(
     [int]$Port = 8765,
     [switch]$Refresh,
+    [switch]$Legacy,
     [switch]$NoBrowser
 )
 $ErrorActionPreference = 'Stop'
@@ -16,6 +17,7 @@ if (-not (Test-Path -LiteralPath $pythonPath)) {
 $env:PYTHONUTF8 = '1'
 $url = "http://127.0.0.1:$Port/"
 $arguments = @('-m', 'knowflow.web', '--port', "$Port")
+if (-not $Legacy) { $arguments += '--finals' }
 if ($Refresh) { $arguments += '--refresh' }
 
 if ($NoBrowser) {

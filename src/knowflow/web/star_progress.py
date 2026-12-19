@@ -3,7 +3,20 @@
 from collections import Counter, defaultdict
 from statistics import mean
 
+from knowflow.diagnosis.finals.pipeline import attempt_order
+from knowflow.diagnosis.finals.profiles import diagnose
+from knowflow.diagnosis.finals.steps import assess
 from knowflow.io.finals import records
+
+
+def student_issues(data, sid):
+    """Project only the viewer's formal diagnosis, without serializing a class snapshot."""
+    catalog = {m["material_id"]: m for m in data["materials"]}
+    indicators = {i["indicator_id"] for i in data["indicators"]}
+    own = records(data, stage="formal", view="included", student_id=sid)
+    rows = [assess(r, catalog[r["material_id"]]) for r in sorted(own, key=attempt_order)]
+    fields = ("root_indicator", "category", "explanation", "action", "evidence_ids")
+    return [{k: issue[k] for k in fields} for issue in diagnose(rows, catalog, indicators)]
 
 
 def standing(values, sid):

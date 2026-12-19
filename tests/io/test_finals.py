@@ -188,6 +188,8 @@ def test_read_only_teacher_and_student(batch, tmp_path):
         assert code == 200 and result["quality"] is None
         progress = result["star_progress"]
         assert progress["student_id"] == "D01" and "D02" not in json.dumps(progress)
+        own = {r["record_id"] for r in finals.records(data, student_id="D01")}
+        assert all(set(issue["evidence_ids"]) <= own for issue in progress["issues"])
         assert sum(item["count"] for item in progress["items"].values()) == len(
             finals.records(data, student_id="D01")
         )

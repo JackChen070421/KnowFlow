@@ -106,6 +106,19 @@ def fixture():
     )
 
 
+def test_star_issues_match_only_the_viewers_formal_diagnosis():
+    from knowflow.web.star_progress import student_issues
+
+    data = fixture()
+    data["attempts"].reverse()
+    issues = student_issues(data, "A")
+    expected = analyze(data)["formal"]["students"][0]["issues"]
+    fields = {"root_indicator", "category", "explanation", "action", "evidence_ids"}
+    assert issues == [{key: item[key] for key in fields} for item in expected]
+    assert any(i["category"] == "待核实" and i["evidence_ids"] == ["E0"] for i in issues)
+    assert student_issues(data, "C") == []
+
+
 def test_no_lookahead_and_replay(tmp_path):
     data = fixture()
     result = analyze(data)

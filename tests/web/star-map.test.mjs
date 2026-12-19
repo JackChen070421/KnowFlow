@@ -4,7 +4,7 @@ import {readFileSync} from 'node:fs';
 import {runInNewContext} from 'node:vm';
 import {makeTopics,logicRanks,captionLevel,rotateCamera,projectPoint} from '../../src/knowflow/web/static/star-geometry.mjs';
 import {finalsCourse} from '../../src/knowflow/web/static/star-curriculum.mjs';
-import {pointResult} from '../../src/knowflow/web/static/star-student.mjs';
+import {pointResult,indicatorIssues} from '../../src/knowflow/web/static/star-student.mjs';
 import {exercises} from '../../src/knowflow/web/static/star-practice.mjs';
 
 const graph=finalsCourse().curriculum_graph;
@@ -21,6 +21,13 @@ test('student stars use graded questions once, preserve missing evidence and res
   const [prompt,answers,key,reason]=exercises[n.node_id];
   assert.ok(prompt&&answers[key]&&reason);
  }
+});
+
+test('diagnoses follow root indicators including both indicators of the number line',()=>{
+ const node=graph.nodes.find(n=>n.node_id==='C-019');
+ const issues=['T03I1','T00I2','T03I2'].map(root_indicator=>({root_indicator}));
+ assert.deepEqual(indicatorIssues(node,{issues}),[issues[0],issues[2]]);
+ assert.deepEqual(indicatorIssues(node,{profile:{}}),[]);
 });
 
 test('offline modules expose a working camera and contain no account question text',()=>{

@@ -5,6 +5,10 @@ import {exercises} from './star-practice.mjs';
 const pct=value=>value==null?'—':value+'%';
 const mean=values=>values.length?Math.round(values.reduce((a,b)=>a+b,0)*10/values.length)/10:null;
 
+export function indicatorIssues(node,source){
+ return (source.issues??[]).filter(issue=>node.indicator_ids.includes(issue.root_indicator));
+}
+
 export function pointResult(node,source){
  if(source.profile){
   const states=source.profile.knowledge_states.filter(s=>node.indicator_ids.includes(s.knowledge_id)
@@ -205,6 +209,16 @@ export function studentStars(source){
    const test=button(passed.has(active.id)?'回看小测':'随堂小测',()=>quiz(active));
    test.disabled=!exercises[active.id];
    $('mine').replaceChildren(text,test);
+   const issues=indicatorIssues(index[active.id],source);
+   if(issues.length)$('mine').append(button('同指标诊断 · '+issues.length,()=>openPanel('同指标诊断',()=>{
+    body.append(tag('p','以下判断来自你的正式测验。同一指标可对应多个知识点，请结合记录核对具体步骤。'));
+    for(const issue of issues){
+     const box=tag('div','','box');
+     box.append(tag('h3',issue.root_indicator+' · '+issue.category),tag('p',issue.explanation),
+      tag('p',issue.action),tag('small','依据记录 · '+issue.evidence_ids.join('、')));
+     body.append(box);
+    }
+   })));
    if(lit(active))$('mine').append(tag('small',passed.has(active.id)?'✦ 自测通过':'✦ 已点亮'));
   }
   function update(mode,focus,active){

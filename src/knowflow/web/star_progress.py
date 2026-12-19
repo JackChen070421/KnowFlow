@@ -1,4 +1,4 @@
-"""Student map projections. Only the viewer receives individual scores."""
+"""Student map projections. Share formal percentages only for the viewer and the five displayed leaders."""
 
 from collections import Counter, defaultdict
 from statistics import mean
@@ -65,7 +65,7 @@ def class_names(students, display_names=None):
     return names
 
 
-def standing(values, sid, names):
+def standing(values, sid, names, *, show_percent=False):
     """Rank on the displayed precision, dropping absent observations."""
     scores = {k: round(v * 100, 1) for k, v in values.items() if v is not None}
     own = scores.get(sid)
@@ -76,7 +76,10 @@ def standing(values, sid, names):
         if not i or scores[user] != previous:
             rank = i + 1
         previous = scores[user]
-        leaders.append({"rank": rank, "name": names[user], "self": user == sid})
+        leader = {"rank": rank, "name": names[user], "self": user == sid}
+        if show_percent:
+            leader["percent"] = scores[user]
+        leaders.append(leader)
     return {
         "leaders": leaders,
         "percent": own,
@@ -107,7 +110,10 @@ def formal_progress(data, sid, display_names=None):
         if who == sid:
             items[mid].update(value)
     ranks = {
-        key: standing({user: v["earned"] / v["possible"] for user, v in group.items()}, sid, peers)
+        key: standing(
+            {user: v["earned"] / v["possible"] for user, v in group.items()},
+            sid, peers, show_percent=True,
+        )
         for key, group in totals.items()
     }
     return dict(student_id=sid, items=dict(items), ranks=ranks)

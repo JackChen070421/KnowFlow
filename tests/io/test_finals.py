@@ -230,9 +230,9 @@ def test_student_rank_is_class_only_and_skips_missing_and_supplement():
     assert result["ranks"]["all"] == result["ranks"]["T01"] == {
         "rank": 2, "percent": 80, "count": 3, "bands": {90: 1, 80: 2},
         "leaders": [
-            {"rank": 1, "name": "青禾", "self": False},
-            {"rank": 2, "name": "云舟", "self": True},
-            {"rank": 2, "name": "星野", "self": False},
+            {"rank": 1, "name": "青禾", "self": False, "percent": 100},
+            {"rank": 2, "name": "云舟", "self": True, "percent": 80},
+            {"rank": 2, "name": "星野", "self": False, "percent": 80},
         ],
     }
     assert formal_progress(data, "e")["ranks"]["all"]["rank"] is None

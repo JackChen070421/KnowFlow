@@ -5,6 +5,7 @@ import {runInNewContext} from 'node:vm';
 import {makeTopics,logicRanks,captionLevel,rotateCamera,projectPoint} from '../../src/knowflow/web/static/star-geometry.mjs';
 import {finalsCourse} from '../../src/knowflow/web/static/star-curriculum.mjs';
 import {pointResult,indicatorIssues} from '../../src/knowflow/web/static/star-student.mjs';
+import {worldFrame} from '../../src/knowflow/web/static/star-life.mjs';
 import {ecology,traceRoots} from '../../src/knowflow/web/static/star-growth.mjs';
 import {createMapLabels,placeQuestionCaption,relationTarget,relationHint,relationGroups,appendRelationSummary} from '../../src/knowflow/web/static/star-labels.mjs';
 import {exercises} from '../../src/knowflow/web/static/star-practice.mjs';
@@ -188,4 +189,21 @@ test('trace only points to steps with direct errors on a related question and ma
  assert.deepEqual(traceRoots(node,{combine:{...example,category:'已改正'}},byId),[]);
  assert.deepEqual(traceRoots(byId['C-025'],{combine:example},byId),[]);
  assert.deepEqual(traceRoots(node,{combine:{...example,root:'T00I1'}},byId),[]);
+});
+
+test('growth settles at full life and keeps rotating until a new opening',()=>{
+ const dry={life:.02,fog:.04},alive={life:1,fog:0};
+ const frame=t=>worldFrame(dry,alive,t,true);
+ assert.equal(frame(0).life,dry.life);
+ assert.ok(frame(1500).life>dry.life&&frame(1500).life<1);
+ let last=frame(3800);
+ for(const time of [4000,12000,119000,300000]){
+  const next=frame(time);
+  assert.equal(next.life,1);
+  assert.equal(next.fog,0);
+  assert.ok(next.phase>last.phase);
+  last=next;
+ }
+ assert.equal(frame(0).life,dry.life);
+ assert.deepEqual(worldFrame(dry,alive,0,false),worldFrame(dry,alive,60000,false));
 });

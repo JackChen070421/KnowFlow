@@ -67,11 +67,13 @@ export function surface(side){
  const {lon,row,sun,rim,glint,edge,ice}=projection(side),{h,weather,relief,lights}=terrain();
  function paint(life,fog,phase){
   const offset=Math.floor(phase*1024),cloud=Math.floor(phase*1250);
+  const mix=phase*1024-offset,drift=phase*1250-cloud;
   const water=.242+life*.28,leaf=smooth((life-.22)*1.58),air=smooth(life*1.3);
   for(let k=0;k<edge.length;k++){
    if(!edge[k])continue;
-   const idx=row[k]+((lon[k]+offset)&1023),e=h[idx],depth=water-e;
-   const shade=sun[k],limb=rim[k],slope=relief[idx],polar=clip((ice[k]+e*.35-.4)*7)*air;
+   const idx=row[k]+((lon[k]+offset)&1023),next=row[k]+((idx+1)&1023);
+   const e=h[idx]+(h[next]-h[idx])*mix,depth=water-e;
+   const shade=sun[k],limb=rim[k],slope=relief[idx]+(relief[next]-relief[idx])*mix,polar=clip((ice[k]+e*.35-.4)*7)*air;
    let r,g,b;
    if(depth>0){
     const shoal=clip(1-depth*14),deep=clip(depth*4),reflection=glint[k]*106;
@@ -89,7 +91,8 @@ export function surface(side){
     const rock=1+slope*(1+high);
     r*=rock;g*=rock;b*=rock
    }
-   const cloudiness=weather[row[k]+((lon[k]+cloud)&1023)];
+   const airIdx=row[k]+((lon[k]+cloud)&1023);
+   const cloudiness=weather[airIdx]+(weather[row[k]+((airIdx+1)&1023)]-weather[airIdx])*drift;
    const vapor=clip((cloudiness-.57)*7)*(.15+.78*air);
    const white=Math.max(polar,vapor),mist=fog*(.48+.5*clip((cloudiness-.29)*2.4));
    const power=.084+shade*(.81+.2*life),night=lights[idx]*leaf*clip(1-6*shade)*clip(1-Math.abs(depth)*36);
@@ -140,14 +143,21 @@ function pulse(g,x,y,r,t){
  g.restore()
 }
 
-// Draw a reversible transition. Never celebrate a decline or imply a change for missing evidence.
+// Growth finishes once. Keep longitude advancing without restarting the transition.
+export function worldFrame(from,to,elapsed,animate){
+ const t=animate?smooth((elapsed-420)/2340):1;
+ return {
+  life:t===1?to.life:from.life+(to.life-from.life)*t,
+  fog:t===1?to.fog:from.fog+(to.fog-from.fog)*t,
+  phase:.125+(animate?elapsed/119000:0)
+ }
+}
+
 export function worldView(canvas){
  const g=canvas.getContext('2d'),paint=surface(420);
  canvas.width=canvas.height=760;
  return (from,to,elapsed,animate=true)=>{
-  const t=animate?smooth((elapsed-420)/2340):1;
-  const life=from.life+(to.life-from.life)*t,fog=from.fog+(to.fog-from.fog)*t;
-  const phase=.125+(animate?elapsed/119000:0);
+  const {life,fog,phase}=worldFrame(from,to,elapsed,animate);
   const r=187+life*49,orb=paint(life,fog,phase);
   g.clearRect(0,0,760,760);
   g.save();g.translate(380,380);
@@ -161,7 +171,8 @@ export function worldView(canvas){
   g.save();g.rotate(-.29);
   g.beginPath();g.ellipse(0,0,r*1.44,r*.44,0,0,Math.PI);
   g.strokeStyle='rgba(184,230,255,.38)';g.lineWidth=1.4;g.stroke();
-  const a=.36+(elapsed/2900)%2.45;
+  const a=.36+elapsed/2900;
+  g.globalAlpha=.25+.75*smooth(Math.sin(a)*5);
   halo(g,Math.cos(a)*r*1.44,Math.sin(a)*r*.44,13,'211,244,255',.84);
   g.restore();
   if(animate&&to.life>from.life)pulse(g,0,0,r,(elapsed-1930)/1490);

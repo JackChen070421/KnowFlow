@@ -984,12 +984,32 @@ export function mountStars(container,root,graph,questions,stories={},appendSourc
  function help(){
   openPanel('探索数学知识星图',()=>{
    for(const [title,text] of [
+    ...(finals?[['作答核查','点击使用帮助左侧的文档图标核查作答。退出登录请点使用帮助右侧的设置齿轮。']]:[]),
+    ...(finals&&studentFactory?[['星伴与画像','点开星伴，点击回答的虚线词可深入，选圆点切换对话。题库右侧的人像按钮可查看个人统计和长期记忆。在右上角「设置」中调整星伴讲解偏好或接入 AI。']]:[]),
     ['从星团到题目','缩远可看到「七年级数学」，逐步放大可依次看到主题、知识点和题目简称。点击主题查看知识点，点击知识点阅读讲解，点击旁边的小星点打开关联题目。同一道题可以出现在多个知识点旁。'],
     ['移动视角','单击空白星空回到总览。选中知识点后，悬停高亮连线可查看知识关系，点击可切换到另一端的知识点。按住左键拖动旋转，右键拖动平移，滚轮缩放。放大后仍可绕选中的主题或知识点旋转。触屏上单指旋转，双指平移或缩放。方向键旋转，按住 Shift 配合拖动或方向键可平移。逻辑图中直接拖动即可平移。按 / 搜索，按 0 复位，按 Esc 返回。'],
     ['读懂关系','全览时，淡色细线连接课程中心、各个主题和各自的知识点。将鼠标悬停在星点上可查看知识点名称。点击主题或知识点后，可查看知识之间的联系和关联题目。逻辑图里箭头从前置知识指向后续应用，橙色虚线表示易混，紫色虚线表示相关。'],
     ['课程范围',topics.length+' 个主题，'+points.length+' 个知识点，'+links.length+' 条关系。教学关系待教师复核。']
    ])body.append(tag('h3',title),tag('p',text));
   })
+ }
+ const finals=container.id==='star-host';
+ if(finals){
+  $('settings').hidden=false;
+  $('settings').onclick=()=>container.dispatchEvent(new Event('settings'));
+  $('audit').hidden=false;
+  $('audit').onclick=()=>container.dispatchEvent(new Event('audit'));
+  if(studentFactory){
+   $('profile').hidden=false;
+   $('profile').onclick=()=>window.dispatchEvent(new Event('kf-profile'));
+   container.addEventListener('locate',e=>{
+    const point=stars[e.detail];
+    if(!point)return;
+    if(popup.open)popup.close();
+    if(mode==='sky')selectObject(point);
+    else navigate('sky',null,point);
+   },{signal});
+  }
  }
  $('help').onclick=help;
  $('pre').onclick=()=>prereqs();
@@ -1003,13 +1023,13 @@ export function mountStars(container,root,graph,questions,stories={},appendSourc
  });
  $('fullscreen').onclick=async()=>{
   try{
-   if(document.fullscreenElement)await document.exitFullscreen();else await container.requestFullscreen()
+   if(document.fullscreenElement)await document.exitFullscreen();else await (finals?document.documentElement:container).requestFullscreen()
   }catch{
    openPanel('全屏浏览',()=>body.append(tag('p','当前窗口不支持网页全屏，可在浏览器中按 F11。')))
   }
  };
  document.addEventListener('fullscreenchange',()=>{
-  const on=document.fullscreenElement===container;
+  const on=document.fullscreenElement===(finals?document.documentElement:container);
   $('fullscreen').innerHTML=icon(on?'exit':'full');$('fullscreen').title=on?'退出全屏':'全屏';
   $('fullscreen').setAttribute('aria-label',$('fullscreen').title)
  },{signal});

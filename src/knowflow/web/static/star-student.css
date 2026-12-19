@@ -59,7 +59,9 @@
 .leader b{width:22px;flex:none;border-radius:6px;text-align:center;font:600 13px/20px "Segoe UI",sans-serif;color:#9eb7db;background:#839dc41c}
 .leader span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
 .leader.self,.leader.self small{color:#89f2f5}
-.leader.self small{margin-left:auto}
+.leader.self small{flex:none}
+.leader-rate{margin-left:auto;font:600 14px/1.4 "Segoe UI",sans-serif;font-variant-numeric:tabular-nums;color:#c5ddff}
+.leader.self .leader-rate{color:inherit}
 .leader.place-1 b{color:#ffda8f;background:#f8be5624}
 .leader.place-2 b{color:#dbe6fc;background:#99caff26}
 .leader.place-3 b{color:#ffc19d;background:#ff956326}
@@ -170,8 +172,6 @@
 .planet-tag{position:absolute;left:24px;top:20px;font-size:13px;letter-spacing:.12em;color:#e7f6ff}
 .planet-tag:before{content:"";display:inline-block;width:6px;height:6px;border-radius:100%;background:var(--eco);margin-right:8px;box-shadow:0 0 10px var(--eco)}
 .track-time{position:absolute;inset:auto 0 0;height:2px;background:linear-gradient(to right,var(--eco) var(--time),#8bafcf33 var(--time))}
-.play-growth{position:absolute;bottom:19px;left:50%;transform:translateX(-50%);padding:7px 17px;border-radius:24px;border:1px solid #bfeaff47;background:#112640b8;color:#dbf5ff;font-size:13px}
-.play-growth:before{content:"↻";font:19px/1 sans-serif}
 .fieldnotes{padding:29px 29px 25px;display:flex;flex-direction:column;border-left:1px solid #bfe4ff1c;background:linear-gradient(140deg,#101e34,#090f20)}
 .fieldnotes .subject{font-size:12px;color:#94b5d2;letter-spacing:.08em;margin-bottom:6px}
 .fieldnotes h2{font-size:23px;letter-spacing:.025em}
@@ -195,7 +195,6 @@
  .fieldnotes{padding:15px 20px}
  .stage-picker{margin:10px 0}
  .planet-tag{top:12px;left:14px;font-size:11px}
- .play-growth{bottom:10px;left:auto;right:12px;transform:none;padding:5px 11px}
 }
 @container atlas (max-width:785px){
  #detail:has(.growth-open){overflow-y:auto}
@@ -204,3 +203,38 @@
 }
 @container (max-width:560px){#scaleKey:has(span:nth-child(5)){gap:6px}#scaleKey span{gap:3px}}
 @container (max-width:412px){#scaleKey:has(span:nth-child(5)) span:nth-child(3),#scaleKey:has(span:nth-child(5)) span:nth-child(4){display:none}}
+
+/* Keep the selected planet visible while a dialogue is docked. */
+:host([data-chat]) #board,:host([data-chat]) #detail{display:none}
+:host([data-chat]) .explorer{padding-right:min(45vw,520px)}
+@container atlas (max-width:1380px){
+ nav button span{display:none}
+ nav{gap:3px}
+ #finder{width:min(29cqw,340px)}
+}
+@container atlas (max-width:1060px){
+ #finder{width:25cqw;left:40%}
+ header h1,#brand+.divider{display:none}
+}
+@container atlas (min-width:661px) and (max-width:800px){
+ #finder{width:22cqw;left:37%}
+ nav{gap:1px}
+ nav .divider{margin:0 3px}
+}
+@container atlas (max-width:785px){
+ :host([data-chat]) .explorer{padding-right:0;height:33dvh}
+ :host([data-chat]) .explorer #map{height:100%}
+ :host([data-chat]) :is(.hud,.toolbar,#up){display:none}
+}
+@container atlas (max-width:660px){
+ #brand{font-size:0;gap:0}
+ #finder:not(:focus-within){width:32px}
+ #rankToggle span{display:none}
+ #all{display:inline-flex}
+ nav button.icon,nav button,#rankToggle{width:30px;padding:0}
+}
+@container atlas (max-width:360px){
+ .shell{--gutter:6px}
+ nav{gap:0}
+ nav button.icon,nav button,#rankToggle{width:29px}
+}

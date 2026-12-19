@@ -9,6 +9,9 @@ export const starTemplate=`<div class="atlas"><div class="shell">
  <symbol id="i-path" viewBox="0 0 24 24"><circle cx="6" cy="5" r="2.5"/><circle cx="18" cy="5" r="2.5"/><circle cx="6" cy="19" r="2.5"/><path d="M6 7.5v9M6 16c0-7.5 12-1 12-8.5"/></symbol>
  <symbol id="i-full" viewBox="0 0 24 24"><path d="M9 3H3v6m12-6h6v6M9 21H3v-6m12 6h6v-6"/></symbol>
  <symbol id="i-exit" viewBox="0 0 24 24"><path d="M3 9h6V3m12 6h-6V3M3 15h6v6m12-6h-6v6"/></symbol>
+ <symbol id="i-audit" viewBox="0 0 24 24"><path d="M13 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V10l-7-7Zm0 0v7h7M8 13h8m-8 4h5"/></symbol>
+ <symbol id="i-profile" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21v-1a8 6 0 0 1 16 0v1Z"/></symbol>
+ <symbol id="i-settings" viewBox="0 0 24 24"><path d="M10.3 2h3.4l.7 2.2 1.5.6 2.1-1 2.2 2.2-1 2.1.6 1.5 2.2.7v3.4l-2.2.7-.6 1.5 1 2.1-2.2 2.2-2.1-1-1.5.6-.7 2.2h-3.4l-.7-2.2-1.5-.6-2.1 1L3.8 18l1-2.1-.6-1.5-2.2-.7v-3.4l2.2-.7.6-1.5-1-2.1L6 3.8l2.1 1 1.5-.6Z"/><circle cx="12" cy="12" r="3.5"/></symbol>
  <symbol id="i-help" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9.2"/><path d="M9 9a3 3 0 1 1 4.8 2.4c-1 .7-1.8 1-1.8 2.4m0 3h.01"/></symbol>
  <symbol id="i-layer" viewBox="0 0 24 24"><path d="M2 7.5 12 2l10 5.5L12 13zM2 12l10 5.5L22 12M2 16.5 12 22l10-5.5"/></symbol>
  <symbol id="i-play" viewBox="0 0 24 24"><path d="M8 5v14l11-7z" fill="currentColor"/></symbol>
@@ -40,8 +43,11 @@ export const starTemplate=`<div class="atlas"><div class="shell">
  <nav>
   <button id="pre" title="指标关系" aria-label="指标关系"><i data-icon="path"></i><span>指标关系</span></button>
   <button id="all" title="题库" aria-label="题库"><i data-icon="book"></i><span>题库</span></button>
+  <button class="icon" id="profile" hidden title="个人画像" aria-label="个人画像"><i data-icon="profile"></i></button>
   <span class="divider"></span>
+  <button class="icon" id="audit" hidden title="作答核查" aria-label="作答核查"><i data-icon="audit"></i></button>
   <button class="icon" id="help" title="使用帮助" aria-label="使用帮助"><i data-icon="help"></i></button>
+  <button class="icon" id="settings" hidden title="设置" aria-label="设置" aria-haspopup="dialog"><i data-icon="settings"></i></button>
   <button class="icon" id="fullscreen" title="全屏" aria-label="全屏"><i data-icon="full"></i></button>
  </nav>
 </header>

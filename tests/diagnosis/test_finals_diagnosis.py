@@ -107,16 +107,26 @@ def fixture():
 
 
 def test_star_issues_match_only_the_viewers_formal_diagnosis():
-    from knowflow.web.star_progress import student_issues
+    from knowflow.web.star_progress import star_diagnosis
 
     data = fixture()
     data["attempts"].reverse()
-    issues = student_issues(data, "A")
+    result = star_diagnosis(data, "A")
+    issues = result["issues"]
+    history = result["history"]
+    assert history["formal"]["quotient"]["category"] == "待核实"
+    assert history["formal"]["quotient"]["ids"] == ["E0"]
+    assert history["formal"]["quotient"]["paths"] == [
+        {"record": "E0", "question": "Q061", "target": "T03I1"}
+    ]
+    assert history["combined"]["quotient"]["category"] == "持续存在"
+    assert history["combined"]["quotient"]["ids"] == ["E0", "S0", "S1", "S2"]
+    assert "combined" not in star_diagnosis(data, "B")["history"]
     expected = analyze(data)["formal"]["students"][0]["issues"]
     fields = {"root_indicator", "category", "explanation", "action", "evidence_ids"}
     assert issues == [{key: item[key] for key in fields} for item in expected]
     assert any(i["category"] == "待核实" and i["evidence_ids"] == ["E0"] for i in issues)
-    assert student_issues(data, "C") == []
+    assert star_diagnosis(data, "C")["issues"] == []
 
 
 def test_no_lookahead_and_replay(tmp_path):

@@ -180,7 +180,7 @@ def test_read_only_teacher_and_student(batch, tmp_path):
         page = get("/student")[1]
         assert b"finals.js" in page and b'id="open-map" hidden' in page
         for asset in ("star-curriculum", "star-map", "star-geometry", "star-template",
-                      "star-student", "star-planets", "star-practice"):
+                      "star-student", "star-planets", "star-practice", "star-life", "star-growth"):
             assert get(f"/{asset}.mjs")[0] == 200
         assert get("/star-student.css")[0] == 200
         code, body = get("/api/finals?student_id=D02")
@@ -190,6 +190,10 @@ def test_read_only_teacher_and_student(batch, tmp_path):
         assert progress["student_id"] == "D01" and "D02" not in json.dumps(progress)
         own = {r["record_id"] for r in finals.records(data, student_id="D01")}
         assert all(set(issue["evidence_ids"]) <= own for issue in progress["issues"])
+        for step in progress["history"]["formal"].values():
+            assert set(step["ids"]) <= own
+        assert "FS0001" not in json.dumps(progress["history"]["formal"])
+        assert "process_raw" not in json.dumps(progress["history"])
         assert sum(item["count"] for item in progress["items"].values()) == len(
             finals.records(data, student_id="D01")
         )

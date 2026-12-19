@@ -1,3 +1,4 @@
+import {createGrowth} from './star-growth.mjs';
 import {createPlanets} from './star-planets.mjs';
 import {exercises} from './star-practice.mjs';
 
@@ -59,33 +60,35 @@ const panel=`<aside id="board" aria-label="我的进度和班级排行榜">
   </section>
  </aside>`;
 
-export function studentStars(source){
+export function studentStars(source,showGrowth=false){
  return ui=>{
   const {root,byId:$,signal,tag,button,icon,openPanel,popup,body,topics,points,index,
    camera,navigate,render,requestTick,reduced,inFrame}=ui;
   const replay=!!source.profile,metric=replay?'估计掌握度':'正式得分率';
+  const growth=!replay&&source.history?createGrowth(ui,source):null;
   const results=new Map(points.map(p=>[p,pointResult(index[p.id],source)]));
   for(const p of points)p.statusColor=index[p.id].statusColor;
   // Only keep point IDs in this tab, partitioned by batch, account and test.
-  const key='kf.star.v1.'+JSON.stringify([replay?'official-v1':'finals-public',source.student_id,source.profile?.node_id]);
+  const key=(growth?'kf.ecology.v1.':'kf.star.v1.')+JSON.stringify([replay?'official-v1':'finals-public',source.student_id,source.profile?.node_id]);
   let cached;
   try{cached=JSON.parse(sessionStorage.getItem(key))}catch{}
   const passed=new Set(Array.isArray(cached?.passed)?cached.passed:[]);
-  const observed=points.filter(p=>results.get(p).mastered).map(p=>p.id);
+  const formalLight=p=>growth?growth.current.get(p).key==='alive':results.get(p).mastered;
+  const observed=points.filter(formalLight).map(p=>p.id);
   const fresh=points.filter(p=>Array.isArray(cached?.observed)&&observed.includes(p.id)
-   &&!cached.observed.includes(p.id)&&!passed.has(p.id));
+   &&!cached.observed.includes(p.id)&&(growth||!passed.has(p.id)));
   function save(){
    try{sessionStorage.setItem(key,JSON.stringify({passed:[...passed],observed}))}catch{}
   }
   save();
-  const lit=p=>results.get(p).mastered||passed.has(p.id);
+  const lit=p=>formalLight(p)||(!growth&&passed.has(p.id));
   const values=new Map(points.map(p=>[p,results.get(p).percent]));
   for(const t of topics){
    const members=t.nodes.map(p=>values.get(p)).filter(Number.isFinite);
    values.set(t,source.ranks[t.id]?.percent??(replay?mean(members):null));
   }
   const score=p=>values.get(p)??0;
-  const planets=createPlanets({...ui,score,learned:lit});
+  const planets=createPlanets({...ui,score,learned:lit,growth});
   const atlas=root.querySelector('.atlas'),main=root.querySelector('.explorer');
   atlas.classList.add('student-map');
   main.insertAdjacentHTML('beforeend',symbols+panel);
@@ -97,6 +100,12 @@ export function studentStars(source){
   $('board').querySelectorAll('[data-icon]').forEach(e=>e.outerHTML=icon(e.dataset.icon));
   $('tabs').insertAdjacentHTML('beforebegin','<div id="mine"></div>');
   $('map').insertAdjacentHTML('beforeend','<div id="news" role="status" hidden></div>');
+  if(growth){
+   const feature=button('',()=>growth.open(),'growth-open');
+   feature.id='growth-open';
+   feature.innerHTML=icon('sparkle')+'星球生长<span>查看变化 →</span>';
+   $('nextLight').before(feature)
+  }
   $('metric').textContent=metric;
   $('bandName').textContent=metric;
   $('total').textContent=points.length;
@@ -155,9 +164,11 @@ export function studentStars(source){
   $('method').onclick=()=>openPanel('点亮与排名规则',()=>{
    body.append(tag('h3',metric),tag('p',replay?
     '按当前测验已取得有效证据的指标计算平均掌握度，各指标只计一次。画像判为掌握的知识点会点亮。':
-    '正式测验只统计有效评分，按得分合计除以满分合计计算。星点使用关联题目的得分率，达到 80% 点亮。主题按题目主指标统计，总榜每份作答只计一次。得分率仅表示已评分表现。'),
+    '正式测验只统计有效评分。星点显示关联题的得分合计除以满分合计。主题按题目主指标统计，总榜每份作答只计一次。得分率仅表示已评分表现。'),
     tag('h3','班级排行榜'),tag('p','同班同一范围内按百分比保留一位小数排名，同分并列。无有效证据的同学不参与排名。下方只展示各分段的人数和位置范围。'),
-    tag('h3','随堂小测'),tag('p','自测通过也可点亮星点，记录仅保留在当前浏览器标签页。自测不修改正式成绩、诊断或班级排名。破折号表示暂无评分。'))
+    tag('h3','随堂小测'),tag('p',growth?'答对会短暂闪亮，仅在本标签页记录。小测不改变星球生态、诊断、成绩或排名。':'自测通过也可点亮星点，记录仅保留在当前浏览器标签页。自测不修改正式成绩、诊断或班级排名。破折号表示暂无评分。'))
+   if(growth)body.append(tag('h3','星球生态'),tag('p','星球按正式作答中的具体操作显示。无直接记录或只有一次观察时保留雾层。多次同类错误呈现荒漠，偶发或待核实呈现萌芽。两份未见问题的直接记录呈现绿洲。已改正或至少三份直接记录未见问题且无其他待核实操作时呈现繁盛，计入点亮。生态仅帮助阅读证据，不代表掌握概率。'),
+    tag('p','点开星球生长，可回看 N01 与正式测验的差异。有补充作答时可另看含 N03 的复核。橙色虚线从关联题指向曾直接出错的操作，点击追溯可核对记录。'))
   });
   function notify(p,text){
    const news=$('news');clearTimeout(timer);
@@ -175,18 +186,18 @@ export function studentStars(source){
       if(i!==correct){
        option.disabled=true;option.classList.add('retry');tip.textContent='再想一想，'+why;return
       }
-      const newly=!lit(p);
+      const newly=!!growth||!lit(p);
       popup.close();passed.add(p.id);save();closeDrawer();
       if(camera().mode!=='sky'||!inFrame(p,-40))navigate('sky',p.topic,p);
       refresh();
       if(newly)planets.lightUp(p);
-      notify(p,newly?'答对了，已点亮':'小测通过');
+      notify(p,growth?'小测通过 · 体验点亮':newly?'答对了，已点亮':'小测通过');
       render();requestTick()
      });
      option.append(tag('b','ABC'[i]),tag('span',answer));choices.append(option);
      if(done){option.disabled=true;if(i===correct)option.classList.add('correct')}
     });
-    box.append(tag('small',done?'本题已完成。':'答对即可点亮，仅在本标签页记录，不计入成绩和排名。'))
+    box.append(tag('small',done?'本题已完成。':growth?'答对可体验点亮效果，不改变正式诊断和生态。':'答对即可点亮，仅在本标签页记录，不计入成绩和排名。'))
    })
   }
   function refresh(){
@@ -200,7 +211,7 @@ export function studentStars(source){
    $('nextLight').onclick=next?()=>quiz(next):null;
    for(const row of $('catalog').querySelectorAll('[data-star]')){
     const p=points.find(n=>n.id===row.dataset.star);
-    row.firstElementChild.dataset.score=(lit(p)?'✦ ':'')+pct(values.get(p));
+    row.firstElementChild.dataset.score=(lit(p)?'✦ ':'')+pct(values.get(p))+(growth?' · '+growth.current.get(p).label:'');
     row.classList.toggle('lit',lit(p));
    }
    if(!active)return;
@@ -209,6 +220,21 @@ export function studentStars(source){
    const test=button(passed.has(active.id)?'回看小测':'随堂小测',()=>quiz(active));
    test.disabled=!exercises[active.id];
    $('mine').replaceChildren(text,test);
+   if(growth){
+    const state=growth.current.get(active);
+    const entry=button('',()=>growth.open(active),'growth-open');
+    entry.style.setProperty('--eco',state.color);
+    entry.append(tag('strong',state.label),tag('span','星球生长 →'));
+    entry.title=state.reason;
+    $('mine').prepend(entry);
+    const path=growth.roots.get(active)[0];
+    if(path){
+     const target=points.find(p=>p.id===path.id);
+     const trace=button(path.question+' · 追溯到'+target.title,()=>navigate('sky',target.topic,target),'trace-to');
+     trace.title='依据记录 '+path.record;
+     $('mine').append(trace)
+    }
+   }
    const issues=indicatorIssues(index[active.id],source);
    if(issues.length)$('mine').append(button('同指标诊断 · '+issues.length,()=>openPanel('同指标诊断',()=>{
     body.append(tag('p','以下判断来自你的正式测验。同一指标可对应多个知识点，请结合记录核对具体步骤。'));
@@ -219,7 +245,7 @@ export function studentStars(source){
      body.append(box);
     }
    })));
-   if(lit(active))$('mine').append(tag('small',passed.has(active.id)?'✦ 自测通过':'✦ 已点亮'));
+   if(!growth&&lit(active))$('mine').append(tag('small',passed.has(active.id)?'✦ 自测通过':'✦ 已点亮'));
   }
   function update(mode,focus,active){
    syncBoard();
@@ -227,7 +253,7 @@ export function studentStars(source){
    $('counts').hidden=mode==='sky'&&!active&&!focus;
    if(!$('scaleKey')){
     const key=tag('div');key.id='scaleKey';
-    for(const label of ['未点亮','学习中','已点亮']){
+    for(const label of growth?['迷雾','荒漠','萌芽','绿洲','繁盛']:['未点亮','学习中','已点亮']){
      const item=tag('span',label);item.prepend(tag('i'));key.append(item)
     }
     $('counts').after(key)
@@ -237,10 +263,13 @@ export function studentStars(source){
   }
   function caption(el,p){
    const text=pct(values.get(p));
+   const state=growth?.current.get(p);
    el.append(tag('span',text,'nodeScore'));
+   if(state)el.title=state.label+' · '+state.reason;
    el.setAttribute('aria-label',p.title+'，'+(text==='—'?'暂无评分':metric+' '+text))
   }
   function ready(){
+   if(showGrowth&&growth)growth.open();
    fresh.forEach((p,i)=>{
     const timer=setTimeout(()=>{
      if(!signal.aborted&&camera().mode==='sky'&&inFrame(p,-10)){
@@ -250,6 +279,11 @@ export function studentStars(source){
     signal.addEventListener('abort',()=>clearTimeout(timer),{once:true})
    })
   }
-  return {planets,lit,caption,update,closeDrawer,ready};
+  function satellite(q){
+   const item=source.items?.[q.code];
+   if(!growth||!item)return null;
+   return item.earned===item.possible?'#70f4c2':'#ffb36e'
+  }
+  return {planets,lit,caption,update,closeDrawer,ready,growth,satellite};
  }
 }

@@ -39,6 +39,8 @@ ASSETS = {
     "/star-template.mjs": "text/javascript",
     "/star-student.mjs": "text/javascript",
     "/star-planets.mjs": "text/javascript",
+    "/star-life.mjs": "text/javascript",
+    "/star-growth.mjs": "text/javascript",
     "/star-practice.mjs": "text/javascript",
     "/star-student.css": "text/css",
     "/course-stories.mjs": "text/javascript",

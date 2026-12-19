@@ -126,3 +126,71 @@
  #method{height:35px}
  #classmates{min-height:206px}
 }
+
+/* Personal planets and their observation history. */
+#progress .growth-open,#mine .growth-open{
+ display:flex;width:100%;justify-content:flex-start;align-items:center;gap:8px;
+ background:linear-gradient(115deg,#133f4d,#152542);border:1px solid #74ebdd45;
+ color:#b0ffea;border-radius:10px;padding:9px 13px;font-size:14px;font-weight:600
+}
+#progress .growth-open{margin-top:14px}
+#progress:has(.growth-open) #nextLight{margin-top:9px}
+#mine .growth-open{color:var(--eco);border-color:color-mix(in srgb,var(--eco) 35%,transparent);background:linear-gradient(110deg,color-mix(in srgb,var(--eco) 12%,#0b1529),#101a30)}
+.growth-open span{margin-left:auto;color:#cff1f7;font-size:12px;font-weight:400}
+#mine .trace-to,#body .trace-to{justify-content:flex-start;color:#ffcb90;font-size:13px;text-align:left}
+#mine:has(.growth-open){gap:6px;flex-wrap:wrap}
+#mine:has(.growth-open) button:not(.growth-open){padding:4px 8px;margin:0}
+#mine:has(.growth-open)>span{flex:1 0 100%;color:#b7cde5}
+#scaleKey:has(span:nth-child(5)){gap:12px}
+#scaleKey:has(span:nth-child(5)) i{width:8px;height:8px;border:1px solid #8695b8;background:#455479}
+#scaleKey:has(span:nth-child(5)) span:nth-child(2) i{background:#dc8b49;border-color:#ffb870}
+#scaleKey span:nth-child(3):not(:last-child) i{background:#dac580;border-color:#ffe391}
+#scaleKey span:nth-child(4) i{background:#279fc5;border-color:#68d7ff}
+#scaleKey span:nth-child(5) i{background:#3bd294;border-color:#8fffe4;box-shadow:0 0 8px #4df0d4}
+#dialog:has(.growth){width:min(920px,95vw);background:#080f20;border:1px solid #8bb5db4f}
+#dialog:has(.growth) .top{background:#0b1527;padding-block:10px}
+#body:has(.growth){padding:0}
+.growth{display:grid;grid-template-columns:54% minmax(0,1fr);position:relative}
+.world{position:relative;display:grid;place-items:center;isolation:isolate;min-height:440px;
+ background:radial-gradient(ellipse at 37% 42%,#1d4260aa,transparent 56%),linear-gradient(140deg,#09152b,#020713 68%,#0a1b31);overflow:hidden}
+.world:before,.world:after{position:absolute;content:"";inset:0;z-index:-1;
+ background-image:radial-gradient(circle at 23% 13%,#e3faff 0.7px,transparent 1.3px),radial-gradient(circle at 82% 81%,#8bb9e4 0.7px,transparent 1.1px),radial-gradient(circle at 53% 57%,#8bb9e488 0.6px,transparent 1.2px);background-size:173px 139px,97px 179px,69px 47px}
+.world:after{transform:scale(1.4) rotate(50deg);opacity:.47}
+.world canvas{display:block;width:100%;max-width:525px;position:absolute;pointer-events:none;aspect-ratio:1;top:50%;left:50%;transform:translate(-50%,-53%)}
+.planet-tag{position:absolute;left:24px;top:20px;font-size:13px;letter-spacing:.12em;color:#e7f6ff}
+.planet-tag:before{content:"";display:inline-block;width:6px;height:6px;border-radius:100%;background:var(--eco);margin-right:8px;box-shadow:0 0 10px var(--eco)}
+.track-time{position:absolute;inset:auto 0 0;height:2px;background:linear-gradient(to right,var(--eco) var(--time),#8bafcf33 var(--time))}
+.play-growth{position:absolute;bottom:19px;left:50%;transform:translateX(-50%);padding:7px 17px;border-radius:24px;border:1px solid #bfeaff47;background:#112640b8;color:#dbf5ff;font-size:13px}
+.play-growth:before{content:"↻";font:19px/1 sans-serif}
+.fieldnotes{padding:29px 29px 25px;display:flex;flex-direction:column;border-left:1px solid #bfe4ff1c;background:linear-gradient(140deg,#101e34,#090f20)}
+.fieldnotes .subject{font-size:12px;color:#94b5d2;letter-spacing:.08em;margin-bottom:6px}
+.fieldnotes h2{font-size:23px;letter-spacing:.025em}
+.stage-picker{margin:18px 0 22px;display:flex;background:#040c1d;border-radius:9px;padding:4px;gap:4px}
+.stage-picker button{flex:1;font-size:13px;color:#a9bdd6;min-height:32px}
+.stage-picker button[aria-pressed=true]{background:#203a56;color:#eefaff;box-shadow:0 2px 10px #0004}
+.habitat{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.habitat strong{color:var(--eco);font-size:21px;letter-spacing:.07em}
+.habitat span{font-size:13px;color:#d2e1f3}
+#body .reading p{font-size:14px;line-height:1.75;margin:7px 0 10px}
+#body .reading .delta,.reading summary,.tally,#body .reading details p{font-size:12px;line-height:1.8;color:#a2b9d2;overflow-wrap:anywhere}
+.reading summary{color:#a0d8ff;cursor:pointer;width:max-content}
+.reading .trace-to{display:block;margin-top:6px}
+.planet-actions{margin-top:auto;padding-top:20px}
+.planet-actions button{background:#c0f9ea;color:#072c34;border-radius:9px;font-size:14px;padding:9px 17px;font-weight:600;width:100%}
+.planet-actions button:enabled:hover{background:#92dcda;color:#072c34}
+@media(max-width:700px){
+ .growth{grid-template-columns:1fr}
+ .world{min-height:clamp(230px,38vh,344px)}
+ .world canvas{max-width:clamp(240px,40vh,358px)}
+ .fieldnotes{padding:15px 20px}
+ .stage-picker{margin:10px 0}
+ .planet-tag{top:12px;left:14px;font-size:11px}
+ .play-growth{bottom:10px;left:auto;right:12px;transform:none;padding:5px 11px}
+}
+@container atlas (max-width:785px){
+ #detail:has(.growth-open){overflow-y:auto}
+ #detail:has(.growth-open) #lesson{overflow:visible}
+ #mine:has(.growth-open) .growth-open{padding:5px 10px}
+}
+@container (max-width:560px){#scaleKey:has(span:nth-child(5)){gap:6px}#scaleKey span{gap:3px}}
+@container (max-width:412px){#scaleKey:has(span:nth-child(5)) span:nth-child(3),#scaleKey:has(span:nth-child(5)) span:nth-child(4){display:none}}

@@ -15,9 +15,16 @@ function add(parent, tag, text) {
 // The authored curriculum describes the public batch only. Never mix evaluation
 // records with its question identifiers or pass attempts into the map.
 function enableMap(questions, progress) {
-  const open = el('open-map'), panel = el('map-view'), back = el('return-audit');
+  const open = el('open-map'), panel = el('map-view');
   const audit = document.querySelector('main');
+  const host = el('star-host');
   let dispose;
+  window.addEventListener('kf-locate', e => {
+    if (!progress || !/^C-\d{3}$/.test(e.detail)) return;
+    host.dataset.focus = e.detail;
+    if (panel.hidden) open.click();
+    else host.dispatchEvent(new CustomEvent('locate', {detail:e.detail}));
+  });
   if (progress) open.textContent = '我的知识星图';
   open.hidden = false;
   open.onclick = async () => {
@@ -31,34 +38,68 @@ function enableMap(questions, progress) {
       if (student) course.studentStars = student.studentStars(progress, location.hash === '#growth');
       panel.hidden = false;
       dispose = mountMap(el('star-host'), course);
-      audit.inert = true;
-      back.focus();
+      audit.hidden = true;
+      document.title = 'KnowFlow · 数学知识星图';
     } catch {
       panel.hidden = true;
       el('info').textContent = '星图暂时无法打开，请刷新后重试。';
     } finally {
+      document.body.classList.remove('loading-map');
       open.disabled = false;
     }
   };
-  back.onclick = () => {
+  host.addEventListener('audit', () => {
+    if (document.fullscreenElement) document.exitFullscreen();
+    document.title = 'KnowFlow · 作答核查';
+    delete host.dataset.focus;
     dispose?.();
     dispose = null;
     panel.hidden = true;
-    audit.inert = false;
+    audit.hidden = false;
     window.dispatchEvent(new CustomEvent('kf-topic',{detail:null}));
     if (location.hash === '#growth') history.replaceState(null, '', location.pathname + location.search);
     open.focus();
-  };
+  });
 }
+let companionSettings;
+const preferences = el('preferences');
+async function openSettings() {
+  const content = el('companion-settings');
+  el('logout-error').textContent = '';
+  preferences.showModal();
+  if (!companionSettings) return;
+  const slot = document.createElement('div');
+  slot.textContent = '正在读取星伴偏好…';
+  content.replaceChildren(slot);
+  try {
+    const showSettings = await companionSettings;
+    if (slot.isConnected && showSettings) await showSettings(slot);
+    else slot.textContent = '星伴暂不可用，请刷新后重试。';
+  } catch {
+    slot.textContent = '未能读取星伴偏好，请刷新后重试。';
+  }
+}
+el('star-host').addEventListener('settings', openSettings);
+el('audit-settings').onclick = openSettings;
+el('close-settings').onclick = () => preferences.close();
+preferences.onclose = () => el('companion-settings').replaceChildren();
+preferences.onclick = event => {
+  if (event.target !== preferences) return;
+  const r = preferences.getBoundingClientRect();
+  if (event.clientX < r.left || event.clientX > r.right ||
+      event.clientY < r.top || event.clientY > r.bottom) preferences.close();
+};
 function show(data) {
   if (data.dataset_id === 'finals-public') {
     enableMap(data.questions, data.role === 'student' ? data.star_progress : null);
     if (data.star_progress) {
-      import('./companion.mjs').then(({mount})=>mount(data.star_progress))
-        .catch(()=>add(document.querySelector('main'),'p','学伴加载失败，请刷新后再试。'));
+      companionSettings = import('./companion.mjs').then(({mount})=>mount(data.star_progress, data.attempts.map(({node_id,decision,score,max_score}) => ({node_id,decision,score,max_score}))))
+        .catch(()=>{ add(document.querySelector('main'),'p','学伴加载失败，请刷新后再试。'); });
     }
-    if (data.star_progress && location.hash === '#growth') el('open-map').click();
+    document.body.classList.add('loading-map');
+    el('open-map').click();
   }
+  document.body.classList.add('ready');
   const teacher = data.role === 'teacher';
   el('info').textContent = [data.dataset_id, 'v' + data.schema_version,
     teacher ? '教师视图' : '我的作答', '只读 · 展开查看原始作答，分数保留原值'].join('　');
@@ -105,11 +146,18 @@ function show(data) {
   draw();
 }
 el('logout').onclick = async () => {
-  await fetch('/api/logout',{method:'POST',headers:{'X-KnowFlow-Logout':'1','Content-Type':'application/json'},body:'{}'});
-  location.replace('/login');
+  el('logout').disabled = true;
+  try {
+    const result = await fetch('/api/logout',{method:'POST',headers:{'X-KnowFlow-Logout':'1','Content-Type':'application/json'},body:'{}'});
+    if (!result.ok && result.status !== 401) throw Error();
+    location.replace('/login');
+  } catch {
+    el('logout').disabled = false;
+    el('logout-error').textContent = '退出失败，请检查连接后重试。';
+  }
 };
 fetch('/api/finals').then(r => {
   if (r.status === 401) location.replace('/login');
   if (!r.ok) throw Error();
   return r.json();
-}).then(show).catch(() => { el('info').textContent = '读取失败，请检查本机服务并重新登录。'; });
+}).then(show).catch(() => { document.body.classList.add('ready'); el('info').textContent = '读取失败，请检查本机服务并重新登录。'; });

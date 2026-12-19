@@ -74,11 +74,10 @@ export function createGrowth(ui,source){
    if(extra)stages.push(['含 N03',extra]);
    const grid=tag('div','','growth'),sky=tag('div','','world'),panel=tag('div','','fieldnotes');
    const canvas=tag('canvas'),counter=tag('span','','planet-tag'),track=tag('div','','track-time');
-   const play=button('重播变化',()=>start(), 'play-growth');
    const still=reduced||!$('motion').checked;
    const draw=worldView(canvas);
    canvas.setAttribute('role','img');
-   sky.append(canvas,counter,track,play);
+   sky.append(canvas,counter,track);
    const subject=tag('div',p.topic.title+'   /   '+p.id,'subject');
    const name=tag('h2',p.title),timeline=tag('div','','stage-picker'),details=tag('div','','reading');
    const tools=tag('div','','planet-actions');
@@ -86,29 +85,40 @@ export function createGrowth(ui,source){
    tools.append(focus);
    panel.append(subject,name,timeline,details,tools);
    grid.append(sky,panel);body.append(grid);
-   let at=1,frame=0;
+   let at=-1,frame=0;
    function stop(){cancelAnimationFrame(frame);frame=0}
-   function start(){
+   function start(opening){
     stop();
-    const end=stages[at][1],begin=stages[Math.max(0,at-1)][1];
-    const motion=!still&&at>0&&(begin.life!==end.life||begin.fog!==end.fog);
-    play.hidden=!motion;
-    track.hidden=!motion;
+    const end=stages[at][1],previous=stages[Math.max(0,at-1)][1];
+    // Opening animation is illustrative. Stage labels and evidence always use the measured state.
+    const [label,life,fog]=states.dry;
+    const begin=opening&&end.key==='alive'?{label,life,fog}:previous;
+    const transition=!still&&at>0&&(begin.life!==end.life||begin.fog!==end.fog);
+    const spin=!still&&end.key==='alive';
+    track.hidden=!transition;
+    counter.textContent=transition?begin.label+'  →  '+end.label:end.label;
     const startAt=performance.now();
     let last=-100;
     function paint(now){
      if(signal.aborted||!popup.open||!canvas.isConnected)return;
-     const elapsed=Math.min(3800,now-startAt);
-     if(elapsed-last>=33||elapsed===3800){
-      last=elapsed;draw(begin,end,elapsed,motion);
-      track.style.setProperty('--time',100*elapsed/3800+'%');
-      counter.textContent=motion&&elapsed<2800?begin.label+'  →  '+end.label:end.label
+     const elapsed=Math.max(0,now-startAt);
+     const growing=transition&&elapsed<3800;
+     if(elapsed-last>=(growing?33:60)||!growing&&!track.hidden){
+      last=elapsed;
+      draw(transition?begin:end,end,elapsed,transition||spin);
+      if(growing)track.style.setProperty('--time',100*elapsed/3800+'%');
+      else if(!track.hidden){
+       track.hidden=true;
+       counter.textContent=end.label;
+      }
      }
-     if(motion&&elapsed<3800)frame=requestAnimationFrame(paint)
+     if(growing||spin)frame=requestAnimationFrame(paint)
     }
     frame=requestAnimationFrame(paint)
    }
    function show(i){
+    if(i===at)return;
+    const opening=at===-1;
     at=i;
     const [label,s]=stages[i],prev=stages[i-1]?.[1];
     grid.style.setProperty('--eco',s.color);
@@ -134,12 +144,12 @@ export function createGrowth(ui,source){
      const root=points.find(v=>v.id===path.id);
      details.append(button(path.question+' · '+path.record+'  →  '+root.title,()=>jump(root),'trace-to'))
     }
-    start()
+    start(opening)
    }
    stages.forEach(([label],i)=>timeline.append(button(label,()=>show(i))));
    if(!extra)timeline.title='暂无可纳入的 N03 补充作答';
    show(1);
-   popup.addEventListener('close',stop,{once:true,signal})
+   popup.addEventListener('close',stop,{once:true,signal});
   })
  }
  return {open,current,roots,favorite}

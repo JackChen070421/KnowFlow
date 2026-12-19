@@ -30,7 +30,10 @@ from knowflow.web.training import TrainingStore
 STATIC = Path(__file__).with_name("static")
 ASSETS = {
     "/finals.js": "text/javascript",
+    "/stellar.css": "text/css",
+    "/stellar-profile.mjs": "text/javascript",
     "/companion.mjs": "text/javascript",
+    "/companion-practice.mjs": "text/javascript",
     "/companion-core.mjs": "text/javascript",
     "/companion.css": "text/css",
     "/orbit.svg": "image/svg+xml",
@@ -402,7 +405,12 @@ def create_server(
                 self.json({"error": "登录账号已变化，请刷新页面"}, 403)
                 return
             try:
-                value, status = journal.handle(account, payload)
+                if payload and payload.get("op") == "advise":
+                    from knowflow.web.companion_advice import advise
+
+                    value, status = advise(snapshot, journal, account, payload)
+                else:
+                    value, status = journal.handle(account, payload)
             except ValueError as exc:
                 self.json({"error": str(exc)}, 400)
             except Exception:

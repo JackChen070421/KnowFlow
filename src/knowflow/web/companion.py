@@ -16,7 +16,7 @@ from knowflow.llm.contract import MUST_NOT_INFER
 from knowflow.llm.settings_store import MODEL_RE, PROVIDERS
 
 STYLES = ("简明", "举例", "提问")
-KINDS = {"ask", "alternate", "hint", "retry", "assisted", "pass", "done"}
+KINDS = {"ask", "alternate", "diverge", "retake", "hint", "retry", "assisted", "pass", "done"}
 TOPICS = (
     "用字母表示数量关系",
     "代入求值",
@@ -50,6 +50,7 @@ TOPICS = (
 CATALOG = {f"C-{i:03}": title for i, title in enumerate(TOPICS, 1)}
 PRESETS = {k: v for k, v in PROVIDERS.items() if k in ("deepseek", "qwen", "openai")}
 INTENTS = {
+    "plan": "给出一个针对本知识点的练习步骤和检验方法",
     "why": "解释原理",
     "example": "另举一例",
     "explain": "解释概念",
@@ -57,7 +58,23 @@ INTENTS = {
 }
 
 
-def teaching_summary(topic, style, intent, parent_topic=None):
+HINTS = {
+    "identify": "先示范遮住系数比较字母和指数，给一对同类项和一对反例",
+    "combine": "用几个相同的量相加说明为什么只加系数，保留字母和指数",
+    "positive": "用正数乘除的例子说明大小顺序为什么保持不变",
+    "sign": "重点解释正负号如何判断",
+    "flip": "重点解释乘除负数为何要改变不等号方向",
+    "mistake": "演示一个常见错误和它的修正",
+    "compare": "对照两种概念的联系和区别",
+    "check": "演示如何检验结果",
+    "steps": "分步推导并解释每步依据",
+    "simple": "用日常比喻重新讲解",
+}
+
+
+def teaching_summary(
+    topic, style, intent, parent_topic=None, bridge=None, hint=None, retake=False
+):
     # A synthetic request, built solely from closed vocabulary. No student data.
     summary = dict(
         summary_id="topic",
@@ -93,44 +110,74 @@ def teaching_summary(topic, style, intent, parent_topic=None):
         if not isinstance(parent_topic, str) or parent_topic not in CATALOG:
             raise ValueError("无效的上一步知识点")
         summary["facts"]["error_patterns"][0]["label"] += (
-            f"。讲完后联系上一步的{CATALOG[parent_topic]}"
+            f"。本次要解释它与{CATALOG[parent_topic]}的关系，用同一道例题说明"
         )
+    pattern = summary["facts"]["error_patterns"][0]
+    if bridge is not None:
+        if not isinstance(bridge, str) or bridge not in CATALOG:
+            raise ValueError("无效的关联知识点")
+        if bridge != topic:
+            pattern["label"] += f"。可用{CATALOG[bridge]}作类比，若不能简化讲解就省略"
+    if hint is not None:
+        if not isinstance(hint, str) or hint not in HINTS:
+            raise ValueError("无效的讲解侧重")
+        pattern["label"] += "。" + HINTS[hint]
+    if retake is True:
+        pattern["label"] += "。换一种思路，用新的具体算例说明"
     validate(
         summary, json.loads((repo_root() / "schemas/llm/llm_summary.schema.json").read_bytes())
     )
     return summary
 
 
-def explain(p):
+def model_client(p, *, advice=False):
     provider, model, key = (p.get(k) for k in ("provider", "model", "key"))
-    topic, style, intent = (p.get(k) for k in ("topic", "style", "intent"))
     if (
-        not all(isinstance(v, str) for v in (provider, model, key, topic, style, intent))
+        not all(isinstance(v, str) for v in (provider, model, key))
         or provider not in PRESETS
         or not MODEL_RE.fullmatch(model)
         or not re.fullmatch(r"[!-~]{1,256}", key)
-        or topic not in CATALOG
-        or style not in STYLES
-        or intent not in INTENTS
     ):
         raise ValueError("请检查厂商、模型、Key 和知识点")
-    client = OpenAICompatClient(
+    return OpenAICompatClient(
         provider=provider,
         base_url=PRESETS[provider]["base_url"],
         model=model,
         api_key=key,
         temperature=0.3,
-        timeout=15,
-        max_tokens=420,
+        timeout=25 if advice else 15,
+        max_tokens=800 if advice else 420,
+        json_mode=advice,
     )
+
+
+def explain(p):
+    topic, style, intent = (p.get(k) for k in ("topic", "style", "intent"))
+    if (
+        not all(isinstance(v, str) for v in (topic, style, intent))
+        or topic not in CATALOG or style not in STYLES or intent not in INTENTS
+    ):
+        raise ValueError("请检查知识点、风格和意图")
+    client = model_client(p)
+    key = p["key"]
     msg = json.dumps(
-        teaching_summary(topic, style, intent, p.get("parentTopic")), ensure_ascii=False
+        teaching_summary(
+            topic, style, intent, p.get("parentTopic"), p.get("bridgeTopic"),
+            p.get("focusHint"), p.get("retake", False),
+        ),
+        ensure_ascii=False,
     )
     try:
         result = client.complete(
-            "你是七年级数学老师。仅按 error_patterns 的 label 讲解知识点，其他统计为空占位。"
-            "按指定风格用纯文本简短回答，最后给一个思考问题。不要猜测个人情况、编造教材出处或布置任务。"
-            "不写链接、身份信息或 Markdown。限180字。",
+            "你在和一名七年级学生单独对话。教学任务只看 error_patterns 的 label，"
+            "其他字段是占位符，不得引用。第一句就回答问题，不复述标签或寒暄。"
+            "问原因时解释为什么这一步成立；问做法时用同一个小例子分步算到结果；"
+            "要求换例时更换情境和数字；提问风格只问一个能动手回答的小问题并给一点提示。"
+            "用学生看得见的数量、动作或数轴来说明抽象词，算式旁要讲清每一步。"
+            "例如讲合并同类项时可以说，3 个 x 加 2 个 x，一共是 5 个 x，"
+            "所以 3x + 2x = 5x。只在相关时用这个例子。"
+            "不堆砌概念，不强行引入其他章节，不猜学生的成绩、掌握情况或错因，"
+            "不列教材页码、链接或身份信息。纯文本，使用常用数学符号，最多三小段、180字。",
             msg,
         )
     except (LLMError, OSError, ValueError):
@@ -158,6 +205,16 @@ class Journal:
     def __init__(self, path: Path):
         self.path = path
 
+    @staticmethod
+    def _path(db, owner, active):
+        return dict(db.execute("""
+            WITH RECURSIVE path(id,parent) AS (
+                SELECT id,parent FROM events WHERE owner=? AND id=?
+                UNION
+                SELECT e.id,e.parent FROM events e JOIN path p ON e.id=p.parent WHERE e.owner=?
+            ) SELECT id,parent FROM path
+        """, (owner, active, owner)))
+
     def handle(self, account, p=None):
         if p is not None and p.get("viewer") != account.student_id:
             return {"error": "登录账号已变化，请刷新页面"}, 403
@@ -175,6 +232,10 @@ class Journal:
                 owner TEXT, id TEXT PRIMARY KEY, parent TEXT, topic TEXT, kind TEXT,
                 question TEXT, answer TEXT, at INTEGER)""")
             db.execute("CREATE INDEX IF NOT EXISTS events_owner ON events(owner)")
+            db.execute("""CREATE TABLE IF NOT EXISTS closed_cards(
+                owner TEXT, id TEXT, PRIMARY KEY(owner,id))""")
+            db.execute("""CREATE TABLE IF NOT EXISTS advice_origins(
+                owner TEXT, id TEXT PRIMARY KEY, source TEXT, skill TEXT)""")
             db.execute("BEGIN IMMEDIATE" if p is not None else "BEGIN")
             row = db.execute(
                 "SELECT revision,active,style FROM books WHERE owner=?", (owner,)
@@ -183,7 +244,7 @@ class Journal:
             if p is not None:
                 if p.get("revision") != revision:
                     return {"error": "另一页面已更新学习记录，请刷新后重试。"}, 409
-                if op in ("append", "focus"):
+                if op in ("append", "focus", "close"):
                     parent = p.get("parent")
                     if not isinstance(parent, str) or (
                         parent
@@ -192,7 +253,20 @@ class Journal:
                         ).fetchone()
                     ):
                         raise ValueError("无效的分支")
-                    active = parent
+                    # Closing is a view operation. Keep the journal and its provenance intact.
+                    if op == "close":
+                        if not parent:
+                            raise ValueError("无效的分支")
+                        db.execute("INSERT OR IGNORE INTO closed_cards VALUES (?,?)", (owner, parent))
+                        ancestors = self._path(db, owner, active)
+                        if parent in ancestors:
+                            active = ancestors[parent]
+                    else:
+                        active = parent
+                        db.executemany(
+                            "DELETE FROM closed_cards WHERE owner=? AND id=?",
+                            [(owner, key) for key in self._path(db, owner, parent)],
+                        )
                     if op == "append":
                         topic = _text(p, "topic", 5)
                         kind = _text(p, "kind", 12)
@@ -212,9 +286,25 @@ class Journal:
                                 int(time.time()),
                             ),
                         )
+                        if p.get("adviceSource") is not None:
+                            from knowflow.web.companion_advice import TOPIC
+
+                            source, skill = p["adviceSource"], p.get("skill")
+                            if source not in ("ai", "local", "fallback") or (
+                                skill is not None and (
+                                    not isinstance(skill, str) or TOPIC.get(skill) != topic
+                                )
+                            ):
+                                raise ValueError("建议来源无效")
+                            db.execute(
+                                "INSERT INTO advice_origins VALUES (?,?,?,?)",
+                                (owner, active, source, skill),
+                            )
                 elif op == "style" and p.get("style") in STYLES:
                     style = p["style"]
                 elif op == "clear":
+                    db.execute("DELETE FROM advice_origins WHERE owner=?", (owner,))
+                    db.execute("DELETE FROM closed_cards WHERE owner=?", (owner,))
                     db.execute("DELETE FROM events WHERE owner=?", (owner,))
                     active, style = "", STYLES[0]
                 else:
@@ -231,11 +321,22 @@ class Journal:
                     (owner,),
                 )
             ]
+            origins = {
+                r["id"]: dict(adviceSource=r["source"], skill=r["skill"])
+                for r in db.execute(
+                    "SELECT id,source,skill FROM advice_origins WHERE owner=?", (owner,)
+                )
+            }
+            for event in events:
+                event.update(origins.get(event["id"], {}))
             return dict(
                 revision=revision,
                 active=active,
                 style=style,
                 events=events,
+                closed=[r[0] for r in db.execute(
+                    "SELECT id FROM closed_cards WHERE owner=? ORDER BY id", (owner,)
+                )],
                 providers={
                     k: {"label": v["label"], "model": v["model"]} for k, v in PRESETS.items()
                 },

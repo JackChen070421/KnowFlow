@@ -1,0 +1,91 @@
+/* Shared backdrop for the sign-in and audit views. */
+html:root,html:root body{
+ color-scheme:dark;--paper:#050a19;--surface:#0d192e;--surface-2:#091327;--surface-3:#172945;
+ --ink:#eef5ff;--deep:#d2eaff;--line:#a1c2ff26;--muted:#a4b7d2;--teal:#86ceff;--mint:#172945;
+ color:var(--ink);background:#050a19;font-family:"Segoe UI","Microsoft YaHei",sans-serif
+}
+html:root body{
+ min-height:100dvh;margin:0;background:
+ radial-gradient(ellipse at 12% 18%,#20366488,transparent 47%),
+ radial-gradient(ellipse at 94% 75%,#34225b80,transparent 54%),
+ radial-gradient(1px 1px at 12px 18px,#ddefff 44%,transparent 100%) 0 0/107px 93px,
+ radial-gradient(1.2px 1.2px at 73px 40px,#b0dbffac,transparent) 0 0/147px 137px,
+ radial-gradient(1px 1px at 43px 21px,#86cffc88,transparent) 0 0/59px 63px,#050a19;
+ background-attachment:fixed;display:block
+}
+.login-shell{position:relative;overflow:hidden;isolation:isolate}
+.login-shell:before,.login-shell:after{
+ content:"";position:absolute;z-index:-1;width:clamp(760px,87vw,1550px);aspect-ratio:2.4;
+ border:1px solid #9dcfff29;border-radius:50%;transform:rotate(-27deg);
+ background:radial-gradient(circle at 12% 21%,#e1efff 3px,#7598ff44 6px,transparent 28px),
+ radial-gradient(circle at 84% 83%,#cadcff 3px,#8eaaff55 5px,transparent 26px)
+}
+.login-shell:after{width:clamp(840px,99vw,1720px);transform:rotate(21deg);border-color:#9dcfff19}
+html .login-shell .login-card,body>main>section{
+ background:linear-gradient(150deg,#132443ed,#0b1328f7 75%);border:1px solid #96b8ff36;
+ box-shadow:0 24px 80px #0005,inset 0 1px #d6ebff0d;backdrop-filter:blur(16px)
+}
+html .login-card .login-brand strong,html .login-card h1{color:#eef6ff}
+html .login-brand small,html .login-sub,html .login-foot,html .login-note,#info{color:#a4b7d2}
+html .login-card .login-field input,body>main :is(input,select,button){
+ color:#e6efff;background:#091429;border:1px solid #a1c4ff38;border-radius:10px
+}
+html .login-card .login-field input:focus,body>main :is(input,select):focus{border-color:#91ceff;box-shadow:0 0 0 3px #91ceff1c}
+html .login-card .login-button,body>main #open-map{background:linear-gradient(110deg,#80dcff,#a7adff);color:#081932;border:0;font-weight:650}
+html .login-card .login-button:hover,body>main button:hover{filter:brightness(1.12)}
+.login-card .login-error,.warning{color:#ffb396}
+body>main{margin:0 auto;padding-top:4vh}
+body>main header strong{color:#a2dfff;font-size:18px}
+body>main details[open],body>main pre{background:#0a142a;color:#dbe9ff}
+body>main details[open]{border-radius:12px}
+body>main details>summary{padding:16px 4px}
+body>main .filters input{flex:1;min-width:150px}
+body>main .filters select{max-width:100%}
+body:has(#map-view):not(.ready)>main,body.loading-map>main{visibility:hidden}
+#star-host{border-radius:0}
+@media(max-width:600px){body>main>section{padding:12px}body>main header strong{width:100%}body>main #open-map{margin-left:0}}
+
+/* One settings dialog for the map and audit view. */
+#audit-settings,#close-settings{display:grid;place-items:center;width:36px;height:36px;padding:0}
+#audit-settings svg{width:19px;height:19px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+#preferences{
+ width:min(530px,calc(100% - 28px));height:fit-content;max-height:90dvh;margin:auto;padding:0 24px;
+ color:#edf4ff;background:radial-gradient(ellipse at 0 0,#19305388,transparent 60%),#0c162a;
+ border:1px solid #96bcff3d;border-radius:22px;box-shadow:0 30px 120px #010513aa;
+ font:14px/1.65 "Segoe UI","Microsoft YaHei",sans-serif;overscroll-behavior:contain
+}
+#preferences::backdrop{background:#010613a6;backdrop-filter:blur(7px)}
+#preferences :is(header,footer,.pref-title,.actions){display:flex;align-items:center;justify-content:space-between;gap:12px}
+#preferences header{padding:16px 0;border-bottom:1px solid var(--line)}
+#preferences h2{font-size:21px;letter-spacing:.05em}
+#preferences h3{font-size:16px}
+#preferences footer{border-top:1px solid var(--line);padding:16px 0;color:#b9cbe4}
+#preferences :is(input,button,select){padding:8px 12px;border-radius:10px;border:1px solid #a1c4ff38;color:#edf4ff;background:#091327;min-width:0}
+#preferences :is(select,input){width:100%;height:40px;margin-top:4px}
+#preferences :focus-visible{outline:2px solid #89ccff;outline-offset:2px}
+#preferences #close-settings{font-size:24px;line-height:1;padding:0;color:#c5d6ee;background:transparent;border-color:transparent}
+#preferences button:hover{background:#273d5c}
+#preferences button.primary{color:#06192c;background:linear-gradient(110deg,#8ae5ff,#a6b4ff);font-weight:650;flex:1}
+#preferences button.primary:hover{filter:brightness(1.1)}
+#preferences :is(.danger,#logout){color:#ffb5ad;border-color:#ffaeaa42;background:#ff949309}
+#preferences :is(.danger,#logout):hover{background:#ff949323}
+#preferences #logout{padding:6px 16px}
+#preferences .pref-title{margin-bottom:12px}
+#preferences .model-state{font-size:12px;color:#bdcfea;display:flex;gap:7px;align-items:center}
+#preferences .model-state:before{content:"";width:6px;height:6px;border-radius:50%;background:currentColor}
+#preferences .enabled{color:#8ef4dc}
+#preferences .pref-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px 16px}
+#preferences label{color:#c8dbf6;font-size:13px}
+#preferences p{font-size:13px;color:#aebfda;margin:14px 0}
+#preferences .pref-note{color:#a0eaff}
+#preferences #logout-error{color:#ffb5ad}
+#preferences :is(p:empty,#companion-settings:empty){display:none}
+#companion-settings{margin:18px 0}
+#preferences details{border:0;border-top:1px solid var(--line);margin-top:18px;padding:0;padding-top:14px;background:none}
+#preferences summary{cursor:pointer;color:#c3d6f2;display:list-item;font-size:13px;padding:0}
+@media(max-width:480px){
+ #preferences{padding:0 16px}
+ #preferences .pref-fields{grid-template-columns:minmax(0,1fr);gap:8px}
+ #preferences .actions{flex-wrap:wrap;gap:8px}
+ #preferences .actions button{min-width:100%}
+}

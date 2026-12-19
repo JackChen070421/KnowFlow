@@ -12,7 +12,7 @@ OUTPUT = ROOT / "examples/knowledge-map/index.html"
 MODULES = (
     "analytics.mjs", "charts.js", "panel-resize.mjs", "course-stories.mjs",
     "star-curriculum.mjs", "star-geometry.mjs", "star-template.mjs",
-    "star-map.mjs", "knowledge-map.js",
+    "star-labels.mjs", "star-map.mjs", "knowledge-map.js",
 )
 
 

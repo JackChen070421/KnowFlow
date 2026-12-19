@@ -50,12 +50,13 @@ main{height:calc(100% - var(--header));display:flex;position:relative;overflow:c
 #scene{touch-action:none;cursor:grab;outline:none;user-select:none}
 #scene.dragging,#scene.dragging *{cursor:grabbing}
 #scene:focus-visible{box-shadow:inset 0 0 0 1px #74baff80}
+.route-hint{position:absolute;z-index:2;transform:translateX(-50%);pointer-events:none;max-width:224px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding:4px 10px;border-radius:8px;border:1px solid #92bcff50;background:#0b152bf5;color:#e2efff;box-shadow:0 3px 15px #0004;font-size:13px;line-height:20px}
 #labels{pointer-events:none}
 #labels button{pointer-events:auto;position:absolute;left:0;top:0;white-space:nowrap;line-height:1.2;will-change:transform}
 #labels .sun{font-size:clamp(17px,1.6vw,22px);font-weight:600;letter-spacing:.08em;color:#fff3d6;text-shadow:0 1px 5px #040818,0 0 18px #ffd69150}
 #labels .point,#labels .grain{padding:0 4px;color:#deebff;font-weight:450;text-shadow:0 1px 4px #000,0 0 6px #030819,0 0 12px #030819,0 0 18px #040919}
 #labels .point{font-size:clamp(13px,1.05vw,16px)}
-#labels .grain{font:12px/1.6 Consolas,monospace;color:var(--c)}
+#labels .grain{font-size:12px;line-height:1.55;color:var(--c)}
 #labels .expanded{font-size:clamp(15px,1.2vw,18px);font-weight:500}
 #labels .constellation{font-size:12px;letter-spacing:.045em;color:color-mix(in srgb,var(--c) 80%,#91a2c0);text-shadow:0 1px 6px #020612,0 0 9px #020612}
 #labels .hub{padding:7px 13px;gap:8px;border:1px solid color-mix(in srgb,var(--c) 45%,transparent);color:#f6f9ff;background:linear-gradient(110deg,color-mix(in srgb,var(--c) 14%,#060d1eed),#080f22e8);box-shadow:0 0 18px color-mix(in srgb,var(--c) 13%,transparent),inset 0 0 12px color-mix(in srgb,var(--c) 5%,transparent);font-size:clamp(15px,1.22vw,20px);font-weight:600;letter-spacing:.045em;border-radius:10px}
@@ -118,6 +119,15 @@ small,.caption{font-size:12px;color:var(--soft)}
 #lesson{padding:20px 22px 32px;min-height:0;overflow:auto}
 #lesson h3{font-size:15px;margin:18px 0 4px}
 #lesson p{font-size:14px;line-height:1.85;color:#c6d4ea}
+.lesson-links{display:grid;gap:7px;margin:0 0 15px;padding:0 0 14px;border-bottom:1px solid var(--line);font-size:13px}
+.lesson-links>div{--tone:#91caff;display:grid;grid-template-columns:auto minmax(0,1fr);align-items:start;gap:9px}
+.lesson-links .after{--tone:#74dfc7}
+.lesson-links .confused{--tone:#ffb086}
+.lesson-links .related{--tone:#c7a1ff}
+.lesson-links b{font-size:12px;font-weight:550;line-height:23px;padding:0 6px;border-radius:5px;color:var(--tone);background:color-mix(in srgb,var(--tone) 10%,transparent)}
+.lesson-links>div>div{display:flex;flex-wrap:wrap;gap:2px 12px}
+.lesson-links button{padding:0;color:#d4e1f5;line-height:23px;text-align:left;font-size:13px}
+.lesson-links button:hover,.lesson-links button:focus-visible{color:var(--tone);text-decoration:underline;text-underline-offset:3px}
 #lesson .lead{font-size:16px;color:#f6f9ff}
 .walk,.node-visual,.story-lab,.box{margin:14px 0;padding:15px;background:#11203a;border-radius:13px;border:1px solid var(--line)}
 #lesson section h3{margin:0 0 5px}
@@ -154,7 +164,7 @@ summary{color:var(--ice);cursor:pointer}
 .step{padding:12px 0;border-top:1px solid var(--line)}
 .step.target{background:#7bbcff14;border-left:2px solid var(--ice);padding-left:12px;scroll-margin:80px}
 .step strong{margin-left:8px}
-.pill{font:600 13px/1.8 Consolas,monospace;color:var(--ice)}
+.pill{font-size:13px;font-weight:600;line-height:1.8;color:var(--ice)}
 .hint{padding:12px;background:#86bbff10;border-left:2px solid var(--ice);border-radius:0 8px 8px 0}
 *{scrollbar-color:#35435f transparent;scrollbar-width:thin}
 @container (max-width:880px){

@@ -4,7 +4,7 @@ from knowflow.io.finals import PUBLIC, records
 from knowflow.web.star_progress import formal_progress
 
 
-def project(data, account):
+def project(data, account, display_names=None):
     teacher = account.role == "teacher"
     rows = records(data, stage="combined", view="audit" if teacher else "latest")
     if not teacher:
@@ -36,5 +36,5 @@ def project(data, account):
         attempts=[{key: r[key] for key in fields} for r in rows],
     )
     if data["dataset_id"] == PUBLIC and account.role == "student" and account.student_id:
-        result["star_progress"] = formal_progress(data, account.student_id)
+        result["star_progress"] = formal_progress(data, account.student_id, display_names)
     return result

@@ -1,4 +1,5 @@
 import {storyContent,mountNodeVisual} from './course-stories.mjs';
+import {createMapLabels,placeQuestionCaption,relationTarget,relationHint,relationGroups,appendRelationSummary} from './star-labels.mjs';
 import {makeTopics,logicRanks,captionLevel,maxTopicZoom,questionZoom,restTilt,projection,rotateCamera} from './star-geometry.mjs';
 
 export function mountStars(container,root,graph,questions,stories={},appendSources,studentFactory){
@@ -6,6 +7,7 @@ export function mountStars(container,root,graph,questions,stories={},appendSourc
  const byId=id=>root.getElementById(id),host=byId('map'),popup=byId('dialog'),body=byId('body');
  const index=Object.fromEntries(graph.nodes.map(n=>[n.node_id,n]));
  const steps=graph.steps||[];
+ const mapNames=createMapLabels(graph.nodes,questions);
  const codes=[...new Set(graph.nodes.flatMap(n=>n.question_ids))].sort();
  const indicators=[...new Set(graph.nodes.flatMap(n=>n.indicator_ids))].sort();
  const tag=(name,value='',cls='')=>{const e=document.createElement(name);e.textContent=value;e.className=cls;return e};
@@ -30,18 +32,17 @@ export function mountStars(container,root,graph,questions,stories={},appendSourc
  popup.onclick=e=>{if(e.target===popup){const r=popup.getBoundingClientRect();if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)popup.close()}};
 
  const nodeButton=id=>button(index[id].title+' ↗',()=>jump(id));
- const qButton=id=>button(id,()=>question(id));
+ const qButton=id=>button(mapNames.question(id),()=>question(id));
  function question(code){
   const nodes=graph.nodes.filter(n=>n.question_ids.includes(code));
-  openPanel(code,()=>{
-   if(questions[code])body.append(tag('p',questions[code]));
-   else body.append(tag('small','此视图仅提供题号和知识关联。'));
+  openPanel(mapNames.question(code),()=>{
+   if(questions[code]&&questions[code]!==mapNames.question(code))body.append(tag('p',questions[code]));
    body.append(tag('h3','关联知识点'));
    const row=tag('div','','row');row.append(...nodes.map(n=>nodeButton(n.node_id)));body.append(row);
    for(const step of steps.filter(s=>s.question_id===code)){
     const box=tag('div','','box');
-    box.append(tag('strong',step.step_id),tag('p',step.node_ids.map(id=>index[id].title).join(' · ')));
-    if(step.depends_on.length)box.append(tag('small','前置步骤 '+step.depends_on.join('、')));
+    box.append(tag('strong',mapNames.step(step.step_id)),tag('p',step.node_ids.map(id=>index[id].title).join(' · ')));
+    if(step.depends_on.length)box.append(tag('small','前置步骤 '+step.depends_on.map(mapNames.step).join('、')));
     body.append(box);
    }
   });
@@ -53,7 +54,7 @@ export function mountStars(container,root,graph,questions,stories={},appendSourc
     const codes=new Set(nodes.map(n=>n.node_id));
     const parents=new Set(links.filter(l=>l.kind==='prerequisite'&&codes.has(l.b.id)&&!codes.has(l.a.id)).map(l=>l.a.id));
     const box=tag('div','','box'),row=tag('div','','row');
-    row.append(...nodes.map(n=>nodeButton(n.node_id)));box.append(tag('strong',key),row);
+    row.append(...nodes.map(n=>nodeButton(n.node_id)));box.append(tag('strong',mapNames.indicator(key)),row);
     if(parents.size){
      const before=tag('div','','row');
      before.append(tag('small','前置知识'),...[...parents].map(nodeButton));box.append(before);
@@ -83,7 +84,7 @@ export function mountStars(container,root,graph,questions,stories={},appendSourc
    points.push(p);
    n.question_ids.forEach((code,j)=>{
     const r=.043+Math.sqrt(j)*.016+rand()*.024,a=j*2.4+i;
-    grains.push({id:id+'/'+code,code,title:code,parent:p,topic:t,color:t.color,
+    grains.push({id:id+'/'+code,code,title:mapNames.question(code),parent:p,topic:t,color:t.color,
      xy:[p.xy[0]+r*Math.cos(a),p.xy[1]+r*Math.sin(a),p.xy[2]+gauss()*.03]});
    });
    return p;
@@ -111,6 +112,8 @@ export function mountStars(container,root,graph,questions,stories={},appendSourc
  let spinCursor=null;
  let W=0,H=0,canvasW=0,canvasH=0,rx=0,ry=0,cy=0,dpr=1,smallView=false;
  const ctx=$('sky').getContext('2d'),scene=$('scene');
+ const routes=[],routeHint=tag('span','','route-hint');
+ routeHint.hidden=true;scene.append(routeHint);
  const rgb=c=>[1,3,5].map(n=>parseInt(c.slice(n,n+2),16)).join(',');
  const rgba=(c,a)=>'rgba('+rgb(c)+','+a+')';
  function scaleCanvas(c){
@@ -321,7 +324,9 @@ export function mountStars(container,root,graph,questions,stories={},appendSourc
     const normal=kind==='prerequisite',alpha=em?.84:highlight?.07:a.topic===b.topic?.32:.16;
     const c=normal?gradient(a,b,rgba(a.color,alpha),rgba(b.color,alpha)):rgba(kind==='related_to'?'#c696ff':'#ffab71',alpha*1.2);
     if(!normal)ctx.setLineDash([4,5]);
-    const mid=line(a,b,c,em?1.55:.72,a.topic===b.topic?.14:-.09);
+    const pointed=em&&selectedPoint&&hover===(a===selectedPoint?b:a);
+    const mid=line(a,b,c,pointed?2.5:em?1.55:.72,a.topic===b.topic?.14:-.09);
+    if(selectedPoint&&em&&phase>0)routes.push({a,b,mid,kind});
     if(!normal)ctx.setLineDash([]);
     if(em&&normal)arrow(mid,b,11,rgba(b.color,.95))
    }
@@ -464,11 +469,7 @@ export function mountStars(container,root,graph,questions,stories={},appendSourc
   if(showQuestions&&$('satellites').checked){
    for(const q of grains){
     if(!inFrame(q,-4)||(selectedPoint&&q.parent!==selectedPoint&&q!==hover))continue;
-    const dx=q.x<q.parent.x?-27:27,dy=q.y<q.parent.y?-14:14;
-    for(const [x,y] of [[0,dy],[dx,0],[0,-dy],[-dx,0]]){
-     if(place(q,'grain',x,y,41,19))break
-    }
-    if(q===hover&&!visible.has(q))place(q,'grain',0,dy,41,19,true)
+    placeQuestionCaption(q,place,q===hover)
    }
   }
  }
@@ -538,6 +539,7 @@ export function mountStars(container,root,graph,questions,stories={},appendSourc
   fx.globalAlpha=1
  }
  function render(){
+  routes.length=0;routeHint.hidden=true;
   background();
   visible.clear();glints.length=0;moving.length=0;
   ctx.clearRect(0,0,canvasW,canvasH);
@@ -692,7 +694,12 @@ export function mountStars(container,root,graph,questions,stories={},appendSourc
   const pt=local(e);
   pointers.set(e.pointerId,pt);
   const pan=e.button===2||e.shiftKey||mode==='logic';
-  press={...pt,target:e.button===0?pick(pt,e.target):null,pan,drag:pointers.size>1};
+  routeHint.hidden=true;
+  let target=e.button===0?pick(pt,e.target):null;
+  if(!target&&!pan&&mode==='sky'){
+   target=relationTarget(routes,active,pt,e.pointerType==='touch'?12:7)||course;
+  }
+  press={...pt,target,pan,drag:pointers.size>1};
   scene.setPointerCapture(e.pointerId);
  });
  scene.addEventListener('pointermove',e=>{
@@ -701,7 +708,16 @@ export function mountStars(container,root,graph,questions,stories={},appendSourc
    if(e.pointerType!=='mouse'||pointers.size)return;
    if(spin){spinCursor=pt;return}
    const p=pick(pt,e.target);
-   scene.style.cursor=p?'pointer':'grab';highlight(p);return
+   const peer=!p&&mode==='sky'&&relationTarget(routes,active,pt);
+   scene.style.cursor=p||peer?'pointer':'grab';
+   highlight(p||peer||null);
+   routeHint.hidden=!peer||!!flight;
+   if(!routeHint.hidden){
+    routeHint.textContent=relationHint(active,peer,routes);
+    routeHint.style.left=clamp(pt.x,116,W-116)+'px';
+    routeHint.style.top=(pt.y<56?pt.y+24:pt.y-45)+'px';
+   }
+   return
   }
   if(!press)return;
   if(!press.drag&&Math.hypot(press.x-pt.x,press.y-pt.y)<5)return;
@@ -721,7 +737,9 @@ export function mountStars(container,root,graph,questions,stories={},appendSourc
   pointers.delete(e.pointerId);
   if(pointers.size)return;
   scene.classList.remove('dragging');
-  const hit=press&&!press.drag&&e.type==='pointerup'&&e.button===0&&press.target;
+  const pt=local(e);
+  const hit=press&&!press.drag&&e.type==='pointerup'&&e.button===0&&
+   Math.hypot(pt.x-press.x,pt.y-press.y)<5&&press.target;
   press=null;
   if(hit)selectObject(hit)
  }
@@ -730,6 +748,7 @@ export function mountStars(container,root,graph,questions,stories={},appendSourc
  scene.addEventListener('lostpointercapture',release);
  scene.oncontextmenu=e=>e.preventDefault();
  scene.onpointerleave=()=>{
+  routeHint.hidden=true;
   spinCursor=null;
   if(spin)hover=null;
   else if(!pointers.size)highlight(null)
@@ -788,7 +807,7 @@ export function mountStars(container,root,graph,questions,stories={},appendSourc
    [['drag','拖动平移'],['mouse','滚轮缩放'],['pointer','点击查看']];
   $('tips').innerHTML=mode==='list'?'':tips.map(([i,s])=>'<span>'+icon(i)+s+'</span>').join('');
   scene.setAttribute('aria-label',mode==='logic'?'拖动平移逻辑图，滚轮缩放，数字 0 复位':
-   '左键拖动旋转星图，右键拖动平移，滚轮缩放，方向键旋转，按住 Shift 加方向键平移，数字 0 复位');
+   '单击空白处返回总览，悬停高亮连线查看知识关系，点击切换知识点。左键拖动旋转星图，右键拖动平移，滚轮缩放，方向键旋转，按住 Shift 加方向键平移，数字 0 复位');
   reader.hidden=!active;
   student?.update(mode,focus,active);
  }
@@ -830,13 +849,14 @@ export function mountStars(container,root,graph,questions,stories={},appendSourc
   $('previous').innerHTML=icon('return')+(trail.length?'返回 '+trail.at(-1).point.title:mode==='sky'?t.title:'返回'+(mode==='list'?'列表':'逻辑图'));
   $('previous').onclick=()=>!trail.length&&mode==='sky'?navigate('sky',t):previous();
   $('name').textContent=p.title;
-  const related=incident(p.id);
+  const related=incident(p.id),groups=relationGroups(p,related);
   const tabs=['讲解','知识联系 '+related.length,'关联题目 '+n.question_ids.length];
   $('tabs').replaceChildren(...tabs.map((s,i)=>button(s,()=>paint(i))));
   function paint(i){
    clearLesson();
    [...$('tabs').children].forEach((b,j)=>b.setAttribute('aria-pressed',i===j));
    if(i===0){
+    appendRelationSummary(lesson,groups,p,{tag,button,jump});
     lesson.append(tag('p',c.question,'lead'));
     if(c.walk)walkthrough(lesson,c);
     else disposeLesson=mountNodeVisual(lesson,p.id,tag,svgEl);
@@ -850,20 +870,16 @@ export function mountStars(container,root,graph,questions,stories={},appendSourc
     const src=tag('div','','source'),row=tag('div','','row');
     if(c.example)lesson.append(tag('p',c.example,'hint'));
     for(const [id] of c.next||[]){
-     if(index[id])lesson.append(button(index[id].title+' ↗',()=>jump(id),'story-link'));
+     if(index[id]&&!related.some(l=>other(l,p.id).id===id)){
+      lesson.append(button(index[id].title+' ↗',()=>jump(id),'story-link'));
+     }
     }
     appendSources(src,n,tag);
-    for(const id of n.indicator_ids)row.append(button(id+' · 指标关系',()=>prereqs(id)));
-    src.append(tag('small',p.id+'　'+n.source_locator),row);lesson.append(src)
+    for(const id of n.indicator_ids)row.append(button(mapNames.indicator(id)+' · 指标关系',()=>prereqs(id)));
+    src.append(tag('small',mapNames.source(n.source_locator)),row);lesson.append(src)
    }else if(i===1){
-    const groups={'前置知识':[],'后续应用':[],'易混知识':[],'相关方法':[]};
-    for(const l of related){
-     const k=l.kind==='prerequisite'?l.a===p?'后续应用':'前置知识':l.kind==='related_to'?'相关方法':'易混知识';
-     groups[k].push(l);
-    }
     lesson.append(tag('small','按参考解法整理，具体关系待教师复核。'));
-    for(const [title,items] of Object.entries(groups)){
-     if(!items.length)continue;
+    for(const {title,items} of groups){
      lesson.append(tag('h3',title));
      for(const l of items){
       const k=other(l,p.id),box=tag('div','','relation'),row=tag('div','','row');
@@ -876,10 +892,10 @@ export function mountStars(container,root,graph,questions,stories={},appendSourc
    }else{
     if(!n.question_ids.length)lesson.append(tag('small','本知识点暂无关联题目。'));
     for(const code of n.question_ids){
-     const b=button(code,()=>question(code),'qrow');
-     const parts=n.step_ids.filter(x=>x.startsWith(code));
+     const b=button(mapNames.question(code),()=>question(code),'qrow');
+     const parts=n.step_ids.filter(x=>x.startsWith(code)).map(mapNames.step);
      if(parts.length)b.append(tag('span',parts.join(' · ')));
-     if(questions[code])b.append(tag('p',questions[code]));
+     if(questions[code]&&questions[code]!==mapNames.question(code))b.append(tag('p',questions[code]));
      lesson.append(b)
     }
    }
@@ -895,7 +911,7 @@ export function mountStars(container,root,graph,questions,stories={},appendSourc
    for(const p of t.nodes){
     const n=index[p.id],b=button('',()=>selectObject(p));
     if(student)b.dataset.star=p.id;
-    b.append(tag('b',p.title),tag('span',n.summary),tag('small',n.source_locator));
+    b.append(tag('b',p.title),tag('span',n.summary),tag('small',mapNames.source(n.source_locator)));
     b.insertAdjacentHTML('beforeend',icon('next'));section.append(b)
    }
    $('catalog').append(section)
@@ -918,21 +934,24 @@ export function mountStars(container,root,graph,questions,stories={},appendSourc
   if(!key){
    matches.append(tag('small','按主题浏览'));
    for(const t of topics)add(t.symbol,t.title,()=>navigate('sky',t),t.color);
-   matches.append(tag('small','可输入知识点名称、题号或指标编号'));
+   matches.append(tag('small','试试「去括号」「移项求解集」或「有理数加减」'));
    return
   }
-  for(const t of topics)if(match([t.title,t.id]))add(t.id,t.title,()=>navigate('sky',t),t.color);
-  for(const s of steps)if(match([s.step_id])&&key.includes('P'))add(s.step_id,'评分点关联',()=>question(s.question_id));
-  const qs=codes.filter(id=>match([id,questions[id]]));
-  const addQuestion=id=>add(id,questions[id]||'查看关联知识点',()=>question(id));
+  for(const t of topics)if(match([t.title,t.id]))add('主题',t.title,()=>navigate('sky',t),t.color);
+  for(const s of steps)if(match([s.step_id])&&key.includes('P'))add('步骤',mapNames.question(s.question_id)+' · '+mapNames.step(s.step_id),()=>question(s.question_id));
+  const qs=codes.filter(id=>match([id,mapNames.question(id),questions[id]]));
+  const addQuestion=id=>{
+   const title=mapNames.question(id),text=questions[id];
+   add('练习',text&&text!==title?title+' · '+text:title,()=>question(id));
+  };
   if(qs.includes(key))qs.forEach(addQuestion);
   for(const p of points){
    const n=index[p.id];
-   if(match([p.title,p.id,n.summary,n.source_locator,p.topic.title,...n.question_ids,...n.indicator_ids,...n.step_ids,storyContent[p.id]?.question]))add(p.id,p.title,()=>selectObject(p),p.color)
+   if(match([p.title,p.id,n.summary,n.source_locator,p.topic.title,...n.question_ids,...n.indicator_ids,...n.step_ids,storyContent[p.id]?.question]))add('知识点',p.title,()=>selectObject(p),p.color)
   }
-  for(const id of indicators)if(match([id]))add(id,'查看关联知识点',()=>prereqs(id));
+  for(const id of indicators)if(match([id,mapNames.indicator(id)]))add('指标',mapNames.indicator(id),()=>prereqs(id));
   if(!qs.includes(key))qs.forEach(addQuestion);
-  if(!matches.childElementCount)matches.append(tag('small','没有找到匹配项，试试知识点名称或题号。'));
+  if(!matches.childElementCount)matches.append(tag('small','没有找到匹配项，试试知识点名称或题目简称。'));
   matches.scrollTop=0
  }
  query.oninput=query.onfocus=search;
@@ -954,8 +973,8 @@ export function mountStars(container,root,graph,questions,stories={},appendSourc
  function help(){
   openPanel('探索数学知识星图',()=>{
    for(const [title,text] of [
-    ['从星团到题目','缩远可看到「七年级数学」，逐步放大可依次看到主题、知识点和题号。点击主题查看知识点，点击知识点阅读讲解，点击旁边的小星点打开关联题目。同一道题可以出现在多个知识点旁。'],
-    ['移动视角','星图中按住左键拖动旋转，右键拖动平移，滚轮缩放。放大后仍可绕选中的主题或知识点旋转。触屏上单指旋转，双指平移或缩放。方向键旋转，按住 Shift 配合拖动或方向键可平移。逻辑图中直接拖动即可平移。按 / 搜索，按 0 复位，按 Esc 返回。'],
+    ['从星团到题目','缩远可看到「七年级数学」，逐步放大可依次看到主题、知识点和题目简称。点击主题查看知识点，点击知识点阅读讲解，点击旁边的小星点打开关联题目。同一道题可以出现在多个知识点旁。'],
+    ['移动视角','单击空白星空回到总览。选中知识点后，悬停高亮连线可查看知识关系，点击可切换到另一端的知识点。按住左键拖动旋转，右键拖动平移，滚轮缩放。放大后仍可绕选中的主题或知识点旋转。触屏上单指旋转，双指平移或缩放。方向键旋转，按住 Shift 配合拖动或方向键可平移。逻辑图中直接拖动即可平移。按 / 搜索，按 0 复位，按 Esc 返回。'],
     ['读懂关系','全览时，淡色细线连接课程中心、各个主题和各自的知识点。将鼠标悬停在星点上可查看知识点名称。点击主题或知识点后，可查看知识之间的联系和关联题目。逻辑图里箭头从前置知识指向后续应用，橙色虚线表示易混，紫色虚线表示相关。'],
     ['课程范围',topics.length+' 个主题，'+points.length+' 个知识点，'+links.length+' 条关系。教学关系待教师复核。']
    ])body.append(tag('h3',title),tag('p',text));

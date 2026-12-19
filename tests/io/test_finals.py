@@ -160,6 +160,9 @@ def test_read_only_teacher_and_student(batch, tmp_path):
     assert len(teacher["attempts"]) == 11
     assert "materials" not in teacher and "star_progress" not in teacher
     auth = AuthStore(tmp_path / "users.json", "D01")
+    assert auth.student_display_names() == {}
+    auth.update_profile("D01", {"display_name": "小满"})
+    assert auth.student_display_names() == {"D01": "小满"}
     token = auth.new_session(Account("D01", "student", "D01", "A"))
     from knowflow.web.server import COOKIE_NAME
 
@@ -180,7 +183,7 @@ def test_read_only_teacher_and_student(batch, tmp_path):
         page = get("/student")[1]
         assert b"finals.js" in page and b'id="open-map" hidden' in page
         for asset in ("star-curriculum", "star-map", "star-geometry", "star-template",
-                      "star-student", "star-planets", "star-practice"):
+                      "star-student", "star-planets", "star-practice", "star-labels"):
             assert get(f"/{asset}.mjs")[0] == 200
         assert get("/star-student.css")[0] == 200
         code, body = get("/api/finals?student_id=D02")
@@ -188,6 +191,7 @@ def test_read_only_teacher_and_student(batch, tmp_path):
         assert code == 200 and result["quality"] is None
         progress = result["star_progress"]
         assert progress["student_id"] == "D01" and "D02" not in json.dumps(progress)
+        assert any(r["name"] == "小满" and r["self"] for r in progress["ranks"]["all"]["leaders"])
         assert sum(item["count"] for item in progress["items"].values()) == len(
             finals.records(data, student_id="D01")
         )
@@ -204,7 +208,7 @@ def test_read_only_teacher_and_student(batch, tmp_path):
         thread.join()
 
 
-def test_student_rank_is_aggregate_class_only_and_skips_missing_and_supplement():
+def test_student_rank_is_class_only_and_skips_missing_and_supplement():
     from knowflow.web.star_progress import formal_progress
 
     students = [dict(student_id=k, class_id=c) for k, c in
@@ -215,12 +219,43 @@ def test_student_rank_is_aggregate_class_only_and_skips_missing_and_supplement()
                 indicator_ids=["T01I1"])], attempts=rows + [
                     dict(rows[0], source="supplement", score=0),
                     dict(rows[0], decision="quarantined", score=0)])
-    result = formal_progress(data, "a")
+    result = formal_progress(data, "a", {"a": "云舟", "b": "星野", "c": "青禾"})
     assert result["ranks"]["all"] == result["ranks"]["T01"] == {
         "rank": 2, "percent": 80, "count": 3, "bands": {90: 1, 80: 2},
+        "leaders": [
+            {"rank": 1, "name": "青禾", "self": False},
+            {"rank": 2, "name": "云舟", "self": True},
+            {"rank": 2, "name": "星野", "self": False},
+        ],
     }
     assert formal_progress(data, "e")["ranks"]["all"]["rank"] is None
     assert formal_progress(data, "unknown") is None
+
+
+def test_leaderboard_names_are_class_scoped_with_no_peer_ids_or_scores():
+    from knowflow.web.star_progress import replay_standings
+
+    keys = [f"S{i:02}" for i in range(8)]
+    names = dict(zip(keys, ["青禾", "云舟", "月白", "清川", "星野", "小满", "外班", "未测"], strict=True))
+    students = [dict(student_id=k, group_id="other" if k == "S06" else "ours") for k in keys]
+    profiles = {
+        k: {"knowledge_states": [
+            dict(knowledge_id="K", mastery=score, evidence_count=int(k != "S07"))
+        ]} for k, score in zip(keys, [0.95, 0.95, 0.83, 0.8, 0.7, 0.5, 1, 1], strict=True)
+    }
+    snapshot = dict(students=students, profiles={"exam": profiles}, knowledge_base={
+        "curriculum_graph": {"nodes": [dict(theme_index=0, knowledge_ids=["K"])]}
+    })
+    result = replay_standings(snapshot, "S05", names)["exam"]
+    assert result["T01"] == result["all"]
+    rank = result["all"]
+    assert rank["count"] == rank["rank"] == 6
+    assert [r["rank"] for r in rank["leaders"]] == [1, 1, 3, 4, 5]
+    assert [r["name"] for r in rank["leaders"]] == list(names.values())[:5]
+    assert all(set(r) == {"rank", "name", "self"} and not r["self"] for r in rank["leaders"])
+    anonymous = replay_standings(snapshot, "S00", {"S00": "学生 S00"})["exam"]
+    assert anonymous["all"]["leaders"][0]["self"]
+    assert not any(k in json.dumps(anonymous) for k in keys)
 
 
 def test_baseline_independent_of_supplement(batch):

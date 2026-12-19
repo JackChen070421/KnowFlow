@@ -34,7 +34,7 @@ export const starTemplate=`<div class="atlas"><div class="shell">
  </button>
  <span class="divider"></span><h1>数学知识星图</h1>
  <div id="finder">
-  <label><i data-icon="search"></i><input id="query" type="search" autocomplete="off" placeholder="搜索知识点、题号或指标" aria-label="搜索知识点、题号或指标" aria-controls="matches"><kbd>/</kbd></label>
+  <label><i data-icon="search"></i><input id="query" type="search" autocomplete="off" placeholder="搜索知识点、题目或指标" aria-label="搜索知识点、题目或指标" aria-controls="matches"><kbd>/</kbd></label>
   <div id="matches" class="glass" hidden></div>
  </div>
  <nav>

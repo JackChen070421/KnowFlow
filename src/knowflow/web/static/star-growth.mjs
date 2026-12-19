@@ -9,7 +9,7 @@ const skills={
  join:20,endpoint:20,constraint:21,meaning:21,addition:22,minus:23,
  product:25,quotient:26,power:27,precedence:28
 };
-const origin=skill=>'C-'+String(skills[skill]).padStart(3,'0');
+export const origin=skill=>'C-'+String(skills[skill]).padStart(3,'0');
 const states={
  unknown:['未观测',.15,.97,'#b3c3e3'],mist:['薄雾',.37,.73,'#bed0ff'],
  dry:['荒漠',.02,.04,'#ffb278'],bud:['萌芽',.57,.16,'#f2d888'],

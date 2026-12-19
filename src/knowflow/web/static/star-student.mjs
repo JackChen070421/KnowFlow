@@ -248,6 +248,7 @@ export function studentStars(source,showGrowth=false){
    if(!growth&&lit(active))$('mine').append(tag('small',passed.has(active.id)?'✦ 自测通过':'✦ 已点亮'));
   }
   function update(mode,focus,active){
+   if(growth)window.dispatchEvent(new CustomEvent('kf-topic',{detail:active?.id||null}));
    syncBoard();
    $('scope').value=mode==='sky'?(focus?.id||'all'):'all';
    $('counts').hidden=mode==='sky'&&!active&&!focus;

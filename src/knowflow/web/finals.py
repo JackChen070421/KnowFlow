@@ -1,6 +1,7 @@
 """Read-only, role-scoped projection. Never serialize the full data bundle."""
 
-from knowflow.io.finals import records
+from knowflow.io.finals import PUBLIC, records
+from knowflow.web.star_progress import formal_progress, star_diagnosis
 
 
 def project(data, account):
@@ -24,7 +25,7 @@ def project(data, account):
     if teacher:
         fields.extend(["source_row", "revision", "flags", "superseded_by"])
     used = {r["material_id"] for r in rows}
-    return dict(
+    result = dict(
         dataset_id=data["dataset_id"],
         schema_version=data["schema_version"],
         role=account.role,
@@ -34,3 +35,9 @@ def project(data, account):
         },
         attempts=[{key: r[key] for key in fields} for r in rows],
     )
+    if data["dataset_id"] == PUBLIC and account.role == "student" and account.student_id:
+        progress = formal_progress(data, account.student_id)
+        if progress is not None:
+            progress.update(star_diagnosis(data, account.student_id))
+            result["star_progress"] = progress
+    return result

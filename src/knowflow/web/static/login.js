@@ -1,5 +1,6 @@
 // Login form: one JSON POST to the local server, then a redirect by role.
 
+const growthLink = location.hash === '#growth' ? '#growth' : '';
 const form = document.getElementById('login-form');
 const usernameInput = document.getElementById('username');
 const passwordInput = document.getElementById('password');
@@ -16,7 +17,7 @@ async function alreadySignedIn() {
     if (!response.ok) return;
     const session = await response.json();
     if (session.authenticated) {
-      location.replace(session.role === 'teacher' ? '/teacher' : '/student');
+      location.replace(session.role === 'teacher' ? '/teacher' : '/student' + growthLink);
     }
   } catch {
     // Offline backend: stay on the form and let the submit report the problem.
@@ -52,7 +53,7 @@ form.addEventListener('submit', async event => {
       passwordInput.focus();
       return;
     }
-    location.replace(payload.redirect || '/');
+    location.replace((payload.redirect || '/') + growthLink);
   } catch {
     showError('无法连接本机后端，请确认启动窗口仍在运行（不要关闭它）。');
   } finally {

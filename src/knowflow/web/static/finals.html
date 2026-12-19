@@ -19,10 +19,15 @@ details {border-bottom:1px solid var(--line)}
 details[open] {background:#f5faf7;padding:0 12px 12px}
 pre {font:inherit;white-space:pre-wrap;line-height:1.8;overflow-wrap:anywhere}
 #info {color:#52706c} #list {margin:12px 0} .warning {color:#a04d21}
+#open-map {margin-left:auto;color:white;background:var(--teal);border-color:var(--teal)}
+#map-view {position:fixed;inset:0;z-index:5;background:#060b19;color:white}
+#map-view:not([hidden]) {display:grid;grid-template-rows:auto minmax(0,1fr)}
+#map-view button {margin:6px 18px;padding:5px 10px;width:fit-content;background:none;border:none;color:#bdd5f3}
+body:has(#map-view:not([hidden])) {overflow:hidden}
 </style>
 <script defer src="/finals.js"></script></head>
 <body><main>
-<header><strong>KnowFlow　/　智慧学伴</strong><button id="logout">退出登录</button></header>
+<header><strong>KnowFlow　/　智慧学伴</strong><button id="open-map" hidden>数学知识星图</button><button id="logout">退出登录</button></header>
 <h1>总决赛 · 作答数据核查</h1><p id="info">正在校验本机数据…</p>
 <section id="stats" hidden></section>
 <section><div class="filters">
@@ -33,4 +38,9 @@ pre {font:inherit;white-space:pre-wrap;line-height:1.8;overflow-wrap:anywhere}
 <div id="list"></div>
 <header><button id="prev">上一页</button><span id="count" aria-live="polite"></span><button id="next">下一页</button></header>
 </section>
-</main></body></html>
+</main>
+<div id="map-view" hidden>
+ <button id="return-audit">← 返回作答核查</button>
+ <div id="star-host"></div>
+</div>
+</body></html>

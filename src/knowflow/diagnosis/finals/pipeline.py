@@ -26,14 +26,14 @@ HEADER = (
 )
 
 
+def attempt_order(r):
+    return r["node_id"], r["submitted_at"], r["record_id"]
+
+
 def snapshot(data, stage):
     catalog = {m["material_id"]: m for m in data["materials"]}
-
-    def order(r):
-        return r["node_id"], r["submitted_at"], r["record_id"]
-
-    audit = sorted(finals.records(data, stage=stage, view="audit"), key=order)
-    records = sorted(finals.records(data, stage=stage), key=order)
+    audit = sorted(finals.records(data, stage=stage, view="audit"), key=attempt_order)
+    records = sorted(finals.records(data, stage=stage), key=attempt_order)
     rows = [assess(r, catalog[r["material_id"]]) for r in records]
     nodes = ["N01", "N02"] if stage == "formal" else ["N01", "N02", "N03"]
     students, classes = profiles(data, rows, audit, nodes, catalog)

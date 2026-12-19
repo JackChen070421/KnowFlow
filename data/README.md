@@ -143,6 +143,12 @@ data/
 │  └─ official-v1/             events.jsonl（追加式；不含分数）
 ├─ feedback/                   教学反馈与补充证据（gitignore）
 │  └─ official-v1/             events.jsonl（追加式；含补充作答与教师意见）
+├─ auth/                       本机账号（gitignore）
+│  └─ users.json               scrypt 哈希与个人偏好，不外发
+├─ learning/                   学生学习空间（gitignore）
+│  └─ official-v1/<学生>.json  练习、错题、收藏与补测结果
+├─ training/                   变式训练（gitignore）
+│  └─ official-v1/             papers/ 试卷、scans/ 扫描与评分
 ├─ README-processing.md        本机数据处理说明（gitignore，不随公开仓外传）
 └─ README.md
 ```

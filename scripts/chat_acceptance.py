@@ -103,7 +103,7 @@ def _checks(case: str, result: dict, snapshot: dict) -> list[str]:
     if case.startswith("F"):
         if "不是" not in answer[:12]:
             failures.append("没有正面回答“是不是”")
-        gap_words = ("证据不足", "缺证据", "证据不够", "没测到", "待观察")
+        gap_words = ("证据不足", "缺证据", "证据不够", "没测到", "没测出来", "待观察")
         gap_fences = ("不等于", "不能算", "不是", "不能判", "并非")
         if not any(word in answer for word in gap_words):
             failures.append("没有说明证据不够")

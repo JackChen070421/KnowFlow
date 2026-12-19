@@ -21,17 +21,34 @@ from knowflow.diagnosis.pipeline import export_evidence
 from knowflow.llm.chat import answer_question
 from knowflow.llm.settings_store import read_llm_settings, save_llm_settings, test_llm_connection
 from knowflow.web.auth import COOKIE_NAME, Account, AuthStore
+from knowflow.web.companion import Journal
 from knowflow.web.data import read_json
 from knowflow.web.learning import LearningStore
+from knowflow.web.star_progress import replay_standings
 from knowflow.web.training import TrainingStore
 
 STATIC = Path(__file__).with_name("static")
 ASSETS = {
     "/finals.js": "text/javascript",
+    "/companion.mjs": "text/javascript",
+    "/companion-core.mjs": "text/javascript",
+    "/companion.css": "text/css",
+    "/orbit.svg": "image/svg+xml",
     "/app.js": "text/javascript",
     "/login.js": "text/javascript",
     "/charts.js": "text/javascript",
     "/knowledge-map.js": "text/javascript",
+    "/star-map.mjs": "text/javascript",
+    "/star-labels.mjs": "text/javascript",
+    "/star-geometry.mjs": "text/javascript",
+    "/star-curriculum.mjs": "text/javascript",
+    "/star-template.mjs": "text/javascript",
+    "/star-student.mjs": "text/javascript",
+    "/star-planets.mjs": "text/javascript",
+    "/star-life.mjs": "text/javascript",
+    "/star-growth.mjs": "text/javascript",
+    "/star-practice.mjs": "text/javascript",
+    "/star-student.css": "text/css",
     "/course-stories.mjs": "text/javascript",
     "/analytics.mjs": "text/javascript",
     "/explore-labs.mjs": "text/javascript",
@@ -65,11 +82,11 @@ LOGIN_FAILURE_DELAY = 0.4
 OPEN_ACCOUNT = Account("local", "teacher", None, "本机")
 
 
-def scope_snapshot(snapshot: dict, account: Account) -> dict:
+def scope_snapshot(snapshot: dict, account: Account, display_names=None) -> dict:
     """Return the part of the validated snapshot this account may see.
 
     Students get their own profiles, recommendations, records and statistics
-    plus class-level aggregates (which carry no per-student rows). The raw
+    plus class aggregates and up to five leaderboard names per scope. The raw
     quality report and the disputed-score review are teacher-only.
     """
 
@@ -85,6 +102,7 @@ def scope_snapshot(snapshot: dict, account: Account) -> dict:
     if account.role != "student":
         return scoped
     sid = account.student_id
+    scoped["star_standings"] = replay_standings(snapshot, sid, display_names)
     scoped["students"] = [s for s in snapshot["students"] if s["student_id"] == sid]
     for key in ("profiles", "recommendations", "stats"):
         scoped[key] = {
@@ -119,6 +137,9 @@ def create_server(
     thresholds_provider=None,
     finals: bool = False,
 ) -> ThreadingHTTPServer:
+    journal = None
+    if finals and auth is not None and snapshot["dataset_id"] == "finals-public":
+        journal = Journal(repo_root() / "data/learning/finals-public/companion.sqlite3")
     if not finals:
         training = TrainingStore(repo_root() / 'data/training' / snapshot['meta']['dataset_id'], snapshot)
         knowledge_base = read_json(run / "knowledge_base.json")
@@ -142,11 +163,14 @@ def create_server(
         learning = LearningStore(repo_root() / 'data/learning' / snapshot['meta']['dataset_id'], snapshot, knowledge_base)
     scoped_cache: dict[str, bytes] = {}
 
+    def leaderboard_names(account: Account):
+        return auth.student_display_names() if auth and account.role == "student" else {}
+
     def snapshot_bytes(account: Account) -> bytes:
         key = account.student_id if account.role == "student" else "teacher"
         if key not in scoped_cache:
             scoped_cache[key] = json.dumps(
-                scope_snapshot(snapshot, account), ensure_ascii=False
+                scope_snapshot(snapshot, account, leaderboard_names(account)), ensure_ascii=False
             ).encode("utf-8")
         return scoped_cache[key]
 
@@ -367,6 +391,25 @@ def create_server(
             body = self.rfile.read(length) if length > 0 else b""
             return body
 
+        def companion(self, account, payload=None):
+            if journal is None or account.role != "student" or not account.student_id:
+                self.json({"error": "仅限登录的公开批学生"}, 403)
+                return
+            if self.headers.get("X-KnowFlow-Companion") != "1":
+                self.json({"error": "缺少本机请求头"}, 403)
+                return
+            if unquote(self.headers.get("X-KnowFlow-Viewer", "")) != account.student_id:
+                self.json({"error": "登录账号已变化，请刷新页面"}, 403)
+                return
+            try:
+                value, status = journal.handle(account, payload)
+            except ValueError as exc:
+                self.json({"error": str(exc)}, 400)
+            except Exception:
+                self.json({"error": "学伴服务暂不可用，请稍后重试。"}, 500)
+            else:
+                self.json(value, status)
+
         def do_GET(self):
             if not self.allowed_host():
                 self.json({"error": "仅允许本机访问。"}, 403)
@@ -417,7 +460,9 @@ def create_server(
             if finals:
                 if path == "/api/finals":
                     from knowflow.web.finals import project
-                    self.json(project(snapshot, account))
+                    self.json(project(snapshot, account, leaderboard_names(account)))
+                elif path == "/api/finals/companion":
+                    self.companion(account)
                 else:
                     self.json({"error": "决赛数据只读模式。"}, 404)
                 return
@@ -532,10 +577,11 @@ def create_server(
             body = self.read_body(limit)
             if body is None:
                 return
-            if finals and path not in ("/api/login", "/api/logout"):
+            if finals and path not in ("/api/login", "/api/logout", "/api/finals/companion"):
                 self.json({"error": "决赛数据只读模式。"}, 403)
                 return
             if path not in (
+                "/api/finals/companion",
                 "/api/login",
                 "/api/logout",
                 "/api/settings/llm",
@@ -607,6 +653,10 @@ def create_server(
             account = self.account()
             if account is None:
                 self.json({"error": "请先登录。"}, 401)
+                return
+
+            if path == "/api/finals/companion":
+                self.companion(account, payload)
                 return
 
             if path == "/api/logout":
@@ -749,7 +799,9 @@ def create_server(
                     return
                 try:
                     values = payload.get("profile") if isinstance(payload.get("profile"), dict) else payload
-                    self.json(auth.update_profile(account.username, values))
+                    updated = auth.update_profile(account.username, values)
+                    scoped_cache.clear()
+                    self.json(updated)
                 except ValueError as exc:
                     self.json({"error": str(exc)}, 400)
                 return

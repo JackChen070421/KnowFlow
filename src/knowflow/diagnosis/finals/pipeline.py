@@ -11,7 +11,9 @@ from jsonschema import Draft202012Validator
 from knowflow.contracts import repo_root
 from knowflow.io import finals
 
-from .profiles import ACTIONS, comparisons, profiles
+from .catalog import operations
+from .profiles import ACTIONS, comparisons, observations, profiles
+from .risk import risk_view
 from .steps import assess
 
 HEADER = (
@@ -26,19 +28,34 @@ HEADER = (
 )
 
 
+def attempt_order(r):
+    return r["node_id"], r["submitted_at"], r["record_id"]
+
+
+def assess_attempts(records, catalog):
+    """Link repeat attempts within the caller's stage and student scope."""
+    rows = []
+    previous = {}
+    for record in sorted(records, key=attempt_order):
+        row = assess(record, catalog[record["material_id"]])
+        key = (row["student_id"], row["material_id"])
+        row["repeat_of"] = previous.get(key)
+        previous[key] = row["record_id"]
+        rows.append(row)
+    return rows
+
+
 def snapshot(data, stage):
     catalog = {m["material_id"]: m for m in data["materials"]}
-
-    def order(r):
-        return r["node_id"], r["submitted_at"], r["record_id"]
-
-    audit = sorted(finals.records(data, stage=stage, view="audit"), key=order)
-    records = sorted(finals.records(data, stage=stage), key=order)
-    rows = [assess(r, catalog[r["material_id"]]) for r in records]
+    audit = sorted(finals.records(data, stage=stage, view="audit"), key=attempt_order)
+    rows = assess_attempts(finals.records(data, stage=stage), catalog)
     nodes = ["N01", "N02"] if stage == "formal" else ["N01", "N02", "N03"]
     students, classes = profiles(data, rows, audit, nodes, catalog)
     groups, pairs = comparisons(rows, students, nodes)
     quality = {k: v for k, v in data["quality"].items() if stage == "combined" or k == "formal"}
+    quality["repeat_counts"] = {
+        n: sum(r["node_id"] == n and bool(r["repeat_of"]) for r in rows) for n in nodes
+    }
     quality["audit"] = [
         dict(
             record_id=r["record_id"],
@@ -54,7 +71,7 @@ def snapshot(data, stage):
         if r["decision"] != "included" or r["flags"]
     ]
     return dict(
-        version="1.0.0",
+        version="1.1.0",
         dataset_id=data["dataset_id"],
         stage=stage,
         quality=quality,
@@ -70,12 +87,25 @@ def unique(values):
     return list(dict.fromkeys(values))
 
 
+def stage_counts(entries):
+    valid = [(row, o) for row, o in entries if o["verdict"] in {"error", "correct"}]
+    return {
+        stage: dict(opportunities=len(group), errors=sum(o["verdict"] == "error" for _, o in group))
+        for stage, group in (
+            ("formal", [(r, o) for r, o in valid if r["node_id"] != "N03"]),
+            ("supplement", [(r, o) for r, o in valid if r["node_id"] == "N03"]),
+            ("combined", valid),
+        )
+    }
+
+
 def transitions(formal, combined, participants):
     traces = combined["attempts"]
     new = {a["record_id"] for a in traces if a["node_id"] == "N03"}
     changes = []
     for left, right in zip(formal["students"], combined["students"], strict=True):
         sid = left["student_id"]
+        by_skill = observations([t for t in traces if t["student_id"] == sid])
         old = {i["skill"]: i for i in left["issues"]}
         now = {i["skill"]: i for i in right["issues"]}
         for skill in sorted(old.keys() | now.keys()):
@@ -96,7 +126,7 @@ def transitions(formal, combined, participants):
             ids = unique(
                 [
                     r
-                    for entry in (before, after)
+                    for entry in ((before, after) if added or a != b else (before,))
                     if entry
                     for r in entry["evidence_ids"] + entry["support_ids"]
                 ]
@@ -112,6 +142,36 @@ def transitions(formal, combined, participants):
                 if added
                 else "无相关新证据"
             )
+            counts = stage_counts(by_skill.get(skill, []))
+            base, extra, total = counts["formal"], counts["supplement"], counts["combined"]
+            start = (
+                before["explanation"]
+                if before
+                else (
+                    f"{item['label']}。正式阶段可观察{base['opportunities']}次，错{base['errors']}次。"
+                )
+            )
+            end = ""
+            if updated and (added or a != b):
+                end = (
+                    f"新增可观察{extra['opportunities']}次，错{extra['errors']}次。"
+                    f"累计可观察{total['opportunities']}次，错{total['errors']}次。"
+                )
+                if not extra["opportunities"]:
+                    end += "新增记录仅供核查。"
+                elif not after:
+                    end += "新增观察均正确，暂未发现该问题。"
+                elif not before and not total["errors"]:
+                    end += "疑点尚需核实。"
+                new_repeats = sum(
+                    bool(r["repeat_of"])
+                    for r, o in by_skill.get(skill, [])
+                    if r["node_id"] == "N03" and o["verdict"] in {"correct", "error"}
+                )
+                if new_repeats:
+                    end += f"新增观察中有{new_repeats}次为同题重做。"
+            elif updated:
+                end = "新增可观察0次，新增错误0次，维持原判。"
             changes.append(
                 dict(
                     student_id=sid,
@@ -133,14 +193,9 @@ def transitions(formal, combined, participants):
                     else before["materials"]
                     if before
                     else [],
-                    explanation_before=before["explanation"]
-                    if before
-                    else "正式测验未发现该问题。",
-                    explanation_after=(
-                        after["explanation"] if after else "补充作答未再显示该问题。"
-                    )
-                    if updated and (added or a != b)
-                    else "",
+                    counts=counts,
+                    explanation_before=start,
+                    explanation_after=end,
                 )
             )
     return changes
@@ -153,7 +208,10 @@ def analyze(data):
         a["student_id"] for a in finals.records(data, stage="supplement", view="latest")
     }
     result = dict(
-        formal=formal, combined=combined, changes=transitions(formal, combined, participants)
+        formal=formal,
+        combined=combined,
+        changes=transitions(formal, combined, participants),
+        risk={"formal": risk_view(formal), "combined": risk_view(combined)},
     )
     validate(result, data)
     return result
@@ -162,6 +220,9 @@ def analyze(data):
 def validate(result, data):
     schema = json.loads((repo_root() / "schemas/finals/diagnosis.schema.json").read_bytes())
     check = Draft202012Validator(schema)
+    risk_check = Draft202012Validator(
+        json.loads((repo_root() / "schemas/finals/risk.schema.json").read_bytes())
+    )
     catalog = {m["material_id"]: m for m in data["materials"]}
     indicators = {i["indicator_id"] for i in data["indicators"]}
     for stage in ("formal", "combined"):
@@ -178,7 +239,25 @@ def validate(result, data):
             or {r["record_id"] for r in view["attempts"]} != records.keys()
         ):
             raise ValueError("attempt set mismatch")
-        for row in view["attempts"]:
+        last = {}
+        ordered = sorted(
+            records.values(), key=lambda r: (r["node_id"], r["submitted_at"], r["record_id"])
+        )
+        for row, ref in zip(view["attempts"], ordered, strict=True):
+            key = (ref["student_id"], ref["material_id"])
+            if (
+                row["record_id"] != ref["record_id"]
+                or row["repeat_of"] != last.get(key)
+                or row["material_id"] != key[1]
+                or row["node_id"] != ref["node_id"]
+            ):
+                raise ValueError("inconsistent time order or repeat reference")
+            last[key] = row["record_id"]
+            if row["operations"] != operations(key[1], row["observations"]) or set(
+                row["direct"]
+            ) != {o["point_id"] for o in row["observations"] if o["verdict"] == "error"}:
+                raise ValueError("inconsistent evidence")
+
             src = records[row["record_id"]]
             if src["student_id"] != row["student_id"] or src["score"] != row["score"]:
                 raise ValueError("invalid trace")
@@ -196,12 +275,36 @@ def validate(result, data):
                 for o in row["observations"]
             ):
                 raise ValueError("invalid indicator or line reference")
+        risk = result.get("risk", {}).get(stage)
+        if not risk_check.is_valid(risk) or risk != risk_view(view):
+            raise ValueError("invalid operation risk, history or sensitivity")
         if {s["student_id"] for s in view["students"]} != {
             s["student_id"] for s in data["students"]
         }:
             raise ValueError("missing student profile")
         for profile in view["students"]:
+            student_rows = [r for r in view["attempts"] if r["student_id"] == profile["student_id"]]
+            groups = observations(student_rows)
             for issue in profile["issues"]:
+                entries = groups.get(issue["skill"], [])
+                if any(
+                    issue[field] != [r["record_id"] for r, o in entries if o["verdict"] in verdicts]
+                    for field, verdicts in [
+                        ("correct_ids", {"correct"}),
+                        ("error_ids", {"error"}),
+                        ("hint_ids", {"indirect", "unresolved"}),
+                    ]
+                ):
+                    raise ValueError("incorrect evidence role")
+                seen = [r for r, o in entries if o["verdict"] in {"correct", "error"}]
+                if (
+                    issue["opportunities"] != len(seen)
+                    or issue["distinct_items"] != len({r["material_id"] for r in seen})
+                    or issue["repeat_ids"] != [r["record_id"] for r in seen if r["repeat_of"]]
+                    or set(issue["evidence_ids"])
+                    != {r["record_id"] for r, _ in entries} | set(issue["context_ids"])
+                ):
+                    raise ValueError("inconsistent operation statistics")
                 if (
                     issue["errors"] > issue["opportunities"]
                     or len(issue["error_ids"]) != issue["errors"]
@@ -215,6 +318,13 @@ def validate(result, data):
     records = {r["record_id"]: r for r in finals.records(data, stage="combined")}
     students = {s["student_id"] for s in data["students"]}
     for change in result["changes"]:
+        relevant = observations(
+            [a for a in result["combined"]["attempts"] if a["student_id"] == change["student_id"]]
+        ).get(change["skill"], [])
+        if change["counts"] != stage_counts(relevant) or change["added_ids"] != [
+            a["record_id"] for a, _ in relevant if a["node_id"] == "N03"
+        ]:
+            raise ValueError("inconsistent supplemental counts")
         if (
             not change["evidence_ids"]
             or change["student_id"] not in students
@@ -257,7 +367,9 @@ def encoded(value):
 
 
 def files(result):
+    from .audit import coverage, review_list
     from .report import report
+    from .risk_report import risk_files
 
     return {
         "formal.json": encoded(result["formal"]),
@@ -267,6 +379,11 @@ def files(result):
         ),
         "诊断结果表.csv": table(result["changes"]),
         "诊断核查摘要.md": report(result).encode(),
+        "逐题核查.csv": coverage(result),
+        "待复核明细.csv": review_list(result),
+        "formal_risk.json": encoded(result["risk"]["formal"]),
+        "combined_risk.json": encoded(result["risk"]["combined"]),
+        **risk_files(result),
     }
 
 

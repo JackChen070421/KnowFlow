@@ -103,6 +103,9 @@ KnowFlow/
 │  ├─ reviews/<dataset_id>/ # 人工复核账本，不进 Git
 │  ├─ progress/<dataset_id>/# 学习路径进度事件，不进 Git
 │  ├─ feedback/<dataset_id>/# 教学反馈与补充证据，不进 Git
+│  ├─ auth/                 # 本机账号（scrypt 哈希），不进 Git
+│  ├─ learning/<dataset_id>/# 学生学习空间记录，不进 Git
+│  ├─ training/<dataset_id>/# 变式训练试卷与扫描，不进 Git
 │  └─ README.md
 └─ .github/                 # CI + PR 模板
 ```
@@ -129,7 +132,7 @@ KnowFlow/
   - `data/raw/official-v1/manifest.json` —— **不入库**。本机落地时生成，多带 `received_at`/来源等易变字段，只用于自己复查。
 - **官方材料版本变化时**（赛方更新了包）：必须 `--export-structure` 重新钉住指纹，并在 PR 里写明变了几行、为什么。**不要**为了“让检查过”去改这份清单。
 - `scripts/ingest_raw.py` **不是 IO 适配层**：它只做“复制 + 指纹”，不做任何列名/ID 映射（映射见 [`schemas/CONTRACT.md`](schemas/CONTRACT.md) §6，实现在 `src/knowflow/io/`）。
-- 收尾确认：`git status --porcelain` 应为空；`git ls-files data/` 只应出现 `data/README.md`、`data/manifests/official-v1.structure.json`、`data/raw/.gitkeep`、`data/interim/.gitkeep`。
+- 收尾确认：`git status --porcelain` 应为空；`git ls-files data/` 只应出现 `data/README.md`、`data/manifests/official-v1.structure.json`、`data/manifests/official-v1.expected.json`、`data/raw/.gitkeep`、`data/interim/.gitkeep`。
 
 业务模块（`io/cleaning/knowledge/diagnosis/recommend/llm`）按任务逐个添加，不预先铺空目录。
 

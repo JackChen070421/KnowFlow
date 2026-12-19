@@ -1,8 +1,14 @@
 # 数据契约 · 总决赛里程碑 v2.0
 
+决赛学生端的[学伴学习日志 v1](finals/companion.md)与正式数据、诊断产物和评测批隔离。该日志只用于个人续学。
+
 总决赛入口为 [canonical 2.0.0](finals/README.md) 与 [机器契约](finals/dataset.schema.json)。独立命名空间，原生编号只在 dataset_id 内唯一。正式测验与补充作答分开取数。下游禁止使用目录最新时间、旧版编号偏移或旧画像推断当前批次。每次改动先更新契约与合成用例，再运行构建、重算及隔离检查。
 
-任务 2 在独立的 [诊断契约](finals/diagnosis.schema.json) 中消费 canonical 2.0.0。正式快照和补充后快照分别生成。输入、批次与步骤分类见 [任务 2 接口](finals/diagnosis.md)。不改变数据层或企业赛字段。
+任务 2 按 1.1.0 版逐题核查操作与同题重做，在独立的 [诊断契约](finals/diagnosis.schema.json) 中消费 canonical 2.0.0。正式快照和补充后快照分别生成。输入、批次与步骤分类见 [任务 2 接口](finals/diagnosis.md)。不改变数据层或企业赛字段。
+
+任务 2 第二阶段使用独立的[错误风险契约](finals/risk.schema.json)，以批次、阶段、学生编号和操作关联 1.1.0 版诊断。正式与补充后各输出一份。后验风险、含重做权重的观察量和分类敏感性仅供复核，官方八列表与第一阶段接口保持原口径。
+
+任务 2 第三阶段使用独立的[步骤复核契约](finals/step_review.schema.json)。按批次、记录和评分点定位，正式与补充严格分开。仅可发送符合 llm_summary 的匿名数学模式。模型通过 llm_response 的 issue_labeling 返回受限线索，由本机复查，禁止写入正式诊断和风险估计。
 
 ## 企业赛归档（contract v0.10；输入表 canonical v0.4.0）
 

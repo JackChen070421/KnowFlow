@@ -5,6 +5,8 @@ from __future__ import annotations
 import copy
 import hashlib
 import json
+import subprocess
+import sys
 from pathlib import Path
 
 import pytest
@@ -96,6 +98,12 @@ def test_frontend_has_no_hardcoded_graph() -> None:
     assert "C-001" not in js
     assert '"from": "C-' not in js
     assert "curriculum_graph" in js
+
+
+def test_offline_star_map_matches_public_modules() -> None:
+    subprocess.run(
+        [sys.executable, "scripts/build_star_map.py", "--check"], cwd=ROOT, check=True
+    )
 
 
 def test_symmetric_relations_are_stored_once_and_indexed() -> None:

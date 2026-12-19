@@ -1,0 +1,61 @@
+:host{font:14px/1.65 "Segoe UI","Microsoft YaHei",sans-serif;color:#183b40;--teal:#237b70;--line:#dbe8e4;--soft:#edf6f2}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+button,select,input,textarea{font:inherit;color:inherit;min-width:0;max-width:100%}
+button,select,input{border:1px solid var(--line);background:white;border-radius:10px;padding:7px 11px}
+button,select{cursor:pointer}
+button{text-align:left;transition:background .16s,border-color .16s}
+button:hover{background:var(--soft);border-color:#8cc7b6}
+:focus-visible{outline:3px solid #e9a858;outline-offset:2px}
+#pet,aside{position:fixed;right:22px;bottom:23px;z-index:42}
+#pet{user-select:none;touch-action:none;display:grid;justify-items:center;background:none;border:0;padding:0;cursor:grab;filter:drop-shadow(0 6px 10px #13394033)}
+#pet:active{cursor:grabbing}
+:host([data-sky]) #pet{bottom:72px}
+#pet img{width:81px;animation:float 4.8s ease-in-out infinite;pointer-events:none}
+#pet span{padding:2px 14px;background:#15474a;color:#eefffa;border:1px solid #a3e2d4;border-radius:20px;font-size:12px;letter-spacing:2px;margin-top:-3px}
+@keyframes float{50%{transform:translateY(-5px) rotate(4deg)}}
+@media(prefers-reduced-motion:reduce){#pet img{animation:none}}
+aside{width:min(404px,calc(100vw - 24px));height:min(680px,calc(100dvh - 48px));display:flex;flex-direction:column;background:#f8fbf9;border-radius:22px;box-shadow:0 16px 72px #0c353736,0 2px 10px #0a35371a;border:1px solid #cbdfd9;overflow:hidden}
+#head,#bar,#box,.actions,#quick{display:flex;align-items:center;gap:7px}
+#head{padding:15px 14px;color:white;background:radial-gradient(ellipse at 12% 10%,#2a7d78,transparent 63%),linear-gradient(120deg,#133c46,#112b39)}
+#head img{width:46px;transform:rotate(-6deg)}
+#head div{flex:1}
+#head strong{font-size:18px;letter-spacing:2px}
+#head small{color:#bde7dc;font-size:11px;line-height:1.5}
+.icon{display:grid;place-items:center;background:transparent;border:none;padding:6px;border-radius:50%}
+.icon:hover{background:#ffffff25}
+.icon svg{width:19px;height:19px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+#bar{padding:10px 16px;background:white;justify-content:space-between;border-bottom:1px solid var(--line)}
+#bar select{background:var(--soft);border:none;color:#13655b;font-weight:600;padding:6px 9px;max-width:64%}
+#body{flex:1;min-height:0;overflow:auto;overscroll-behavior:contain;padding:17px;scrollbar-width:thin;scrollbar-color:#b7d5ca transparent}
+#body>*{margin:0 0 11px}
+#body>select,#body>input,#body>b{display:block;width:100%}
+#body>b{margin-top:13px}
+#body>small{margin:14px 0 5px}
+small{display:block;font-size:12px;color:#5e7c79}
+p{margin:7px 0}
+.intro,.answer,.quiz,.record{border:1px solid var(--line);border-radius:16px;padding:14px;background:white}
+.intro{background:linear-gradient(125deg,#e5f4ee,#f8fbf8);padding:18px}
+h2{font-size:19px;line-height:1.4;margin:5px 0}
+p,.answer,.question,.record{white-space:pre-wrap;overflow-wrap:anywhere}
+.answer{border-top-left-radius:4px;line-height:1.85}
+#body .question{display:block;width:fit-content;max-width:92%;margin:15px 0 7px auto;border:0;background:#216f66;color:white;border-radius:15px 15px 4px;padding:10px 14px}
+#body .question:hover{background:#13554e}
+.actions,#quick{flex-wrap:wrap}
+#quick button,.actions button,.row{font-size:13px;border-radius:20px;color:#17695f;padding:6px 10px}
+.row{display:block;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.link,.danger{background:transparent;color:#187467;border:none;padding:3px 4px;font-size:13px}
+.danger{color:#9c412a}
+.record{width:100%}
+.record span{display:block;margin-top:5px}
+.memo{font-size:13px;color:#567372}
+.quiz>*{display:block;margin-bottom:9px;width:100%}
+.quiz b{font-size:16px}
+#ask{padding:12px 14px 14px;background:white;border-top:1px solid var(--line)}
+#box{border-radius:14px;border:1px solid #b8d3ca;padding:8px 9px 8px 12px;margin-top:10px}
+#box:focus-within{border-color:var(--teal);box-shadow:0 0 0 2px #dfefea}
+textarea{resize:none;border:0;flex:1;outline:none!important;background:transparent}
+#box .icon,.actions .primary{background:var(--teal);color:white}
+#box .icon{padding:8px}
+#notice:not(:empty){padding:8px 16px;font-size:13px;color:#89491c;background:#fff5e6}
+@media(max-width:520px){aside{inset:auto 8px 8px;width:calc(100vw - 16px);height:min(690px,calc(100dvh - 16px))}#pet{bottom:12px;right:9px}#pet img{width:68px}#head{gap:4px;padding:10px}#quick{gap:4px}#quick button{font-size:12px;padding:5px 8px}textarea{font-size:16px}}

@@ -21,6 +21,7 @@ from knowflow.diagnosis.pipeline import export_evidence
 from knowflow.llm.chat import answer_question
 from knowflow.llm.settings_store import read_llm_settings, save_llm_settings, test_llm_connection
 from knowflow.web.auth import COOKIE_NAME, Account, AuthStore
+from knowflow.web.companion import Journal
 from knowflow.web.data import read_json
 from knowflow.web.learning import LearningStore
 from knowflow.web.star_progress import replay_standings
@@ -29,6 +30,10 @@ from knowflow.web.training import TrainingStore
 STATIC = Path(__file__).with_name("static")
 ASSETS = {
     "/finals.js": "text/javascript",
+    "/companion.mjs": "text/javascript",
+    "/companion-core.mjs": "text/javascript",
+    "/companion.css": "text/css",
+    "/orbit.svg": "image/svg+xml",
     "/app.js": "text/javascript",
     "/login.js": "text/javascript",
     "/charts.js": "text/javascript",
@@ -131,6 +136,9 @@ def create_server(
     thresholds_provider=None,
     finals: bool = False,
 ) -> ThreadingHTTPServer:
+    journal = None
+    if finals and auth is not None and snapshot["dataset_id"] == "finals-public":
+        journal = Journal(repo_root() / "data/learning/finals-public/companion.sqlite3")
     if not finals:
         training = TrainingStore(repo_root() / 'data/training' / snapshot['meta']['dataset_id'], snapshot)
         knowledge_base = read_json(run / "knowledge_base.json")
@@ -379,6 +387,25 @@ def create_server(
             body = self.rfile.read(length) if length > 0 else b""
             return body
 
+        def companion(self, account, payload=None):
+            if journal is None or account.role != "student" or not account.student_id:
+                self.json({"error": "仅限登录的公开批学生"}, 403)
+                return
+            if self.headers.get("X-KnowFlow-Companion") != "1":
+                self.json({"error": "缺少本机请求头"}, 403)
+                return
+            if unquote(self.headers.get("X-KnowFlow-Viewer", "")) != account.student_id:
+                self.json({"error": "登录账号已变化，请刷新页面"}, 403)
+                return
+            try:
+                value, status = journal.handle(account, payload)
+            except ValueError as exc:
+                self.json({"error": str(exc)}, 400)
+            except Exception:
+                self.json({"error": "学伴服务暂不可用，请稍后重试。"}, 500)
+            else:
+                self.json(value, status)
+
         def do_GET(self):
             if not self.allowed_host():
                 self.json({"error": "仅允许本机访问。"}, 403)
@@ -430,6 +457,8 @@ def create_server(
                 if path == "/api/finals":
                     from knowflow.web.finals import project
                     self.json(project(snapshot, account))
+                elif path == "/api/finals/companion":
+                    self.companion(account)
                 else:
                     self.json({"error": "决赛数据只读模式。"}, 404)
                 return
@@ -544,10 +573,11 @@ def create_server(
             body = self.read_body(limit)
             if body is None:
                 return
-            if finals and path not in ("/api/login", "/api/logout"):
+            if finals and path not in ("/api/login", "/api/logout", "/api/finals/companion"):
                 self.json({"error": "决赛数据只读模式。"}, 403)
                 return
             if path not in (
+                "/api/finals/companion",
                 "/api/login",
                 "/api/logout",
                 "/api/settings/llm",
@@ -619,6 +649,10 @@ def create_server(
             account = self.account()
             if account is None:
                 self.json({"error": "请先登录。"}, 401)
+                return
+
+            if path == "/api/finals/companion":
+                self.companion(account, payload)
                 return
 
             if path == "/api/logout":

@@ -45,6 +45,7 @@ function enableMap(questions, progress) {
     dispose = null;
     panel.hidden = true;
     audit.inert = false;
+    window.dispatchEvent(new CustomEvent('kf-topic',{detail:null}));
     if (location.hash === '#growth') history.replaceState(null, '', location.pathname + location.search);
     open.focus();
   };
@@ -52,6 +53,10 @@ function enableMap(questions, progress) {
 function show(data) {
   if (data.dataset_id === 'finals-public') {
     enableMap(data.questions, data.role === 'student' ? data.star_progress : null);
+    if (data.star_progress) {
+      import('./companion.mjs').then(({mount})=>mount(data.star_progress))
+        .catch(()=>add(document.querySelector('main'),'p','学伴加载失败，请刷新后再试。'));
+    }
     if (data.star_progress && location.hash === '#growth') el('open-map').click();
   }
   const teacher = data.role === 'teacher';

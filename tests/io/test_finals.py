@@ -158,7 +158,7 @@ def test_read_only_teacher_and_student(batch, tmp_path):
     data = finals.build(raw)
     teacher = project(data, Account("a", "teacher", None, "A"))
     assert len(teacher["attempts"]) == 11
-    assert "materials" not in teacher
+    assert "materials" not in teacher and "star_progress" not in teacher
     auth = AuthStore(tmp_path / "users.json", "D01")
     token = auth.new_session(Account("D01", "student", "D01", "A"))
     from knowflow.web.server import COOKIE_NAME
@@ -177,10 +177,22 @@ def test_read_only_teacher_and_student(batch, tmp_path):
 
         assert get("/api/finals", False)[0] == 401
         assert get("/api/snapshot")[0] == 404
-        assert b"finals.js" in get("/student")[1]
+        page = get("/student")[1]
+        assert b"finals.js" in page and b'id="open-map" hidden' in page
+        for asset in ("star-curriculum", "star-map", "star-geometry", "star-template",
+                      "star-student", "star-planets", "star-practice"):
+            assert get(f"/{asset}.mjs")[0] == 200
+        assert get("/star-student.css")[0] == 200
         code, body = get("/api/finals?student_id=D02")
         result = json.loads(body)
         assert code == 200 and result["quality"] is None
+        progress = result["star_progress"]
+        assert progress["student_id"] == "D01" and "D02" not in json.dumps(progress)
+        assert sum(item["count"] for item in progress["items"].values()) == len(
+            finals.records(data, student_id="D01")
+        )
+        evaluation = project(dict(data, dataset_id=finals.EVAL), Account("D01", "student", "D01", "A"))
+        assert "star_progress" not in evaluation
         assert {r["student_id"] for r in result["attempts"]} == {"D01"}
         assert all("flags" not in r for r in result["attempts"])
         client.request("POST", "/api/feedback", body=b"{}")
@@ -190,6 +202,25 @@ def test_read_only_teacher_and_student(batch, tmp_path):
         server.shutdown()
         server.server_close()
         thread.join()
+
+
+def test_student_rank_is_aggregate_class_only_and_skips_missing_and_supplement():
+    from knowflow.web.star_progress import formal_progress
+
+    students = [dict(student_id=k, class_id=c) for k, c in
+                (("a", "1"), ("b", "1"), ("c", "1"), ("d", "2"), ("e", "1"))]
+    rows = [dict(source="formal", student_id=k, material_id="q", decision="included",
+                 score=v, max_score=10) for k, v in (("a", 8), ("b", 8), ("c", 10), ("d", 10))]
+    data = dict(students=students, materials=[dict(kind="question", material_id="q",
+                indicator_ids=["T01I1"])], attempts=rows + [
+                    dict(rows[0], source="supplement", score=0),
+                    dict(rows[0], decision="quarantined", score=0)])
+    result = formal_progress(data, "a")
+    assert result["ranks"]["all"] == result["ranks"]["T01"] == {
+        "rank": 2, "percent": 80, "count": 3, "bands": {90: 1, 80: 2},
+    }
+    assert formal_progress(data, "e")["ranks"]["all"]["rank"] is None
+    assert formal_progress(data, "unknown") is None
 
 
 def test_baseline_independent_of_supplement(batch):

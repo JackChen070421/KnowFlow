@@ -1,0 +1,241 @@
+import {createPlanets} from './star-planets.mjs';
+import {exercises} from './star-practice.mjs';
+
+// The same canvas handles finals and replay. Only the student projection is passed here.
+const pct=value=>value==null?'—':value+'%';
+const mean=values=>values.length?Math.round(values.reduce((a,b)=>a+b,0)*10/values.length)/10:null;
+
+export function pointResult(node,source){
+ if(source.profile){
+  const states=source.profile.knowledge_states.filter(s=>node.indicator_ids.includes(s.knowledge_id)
+   &&Number.isFinite(s.mastery)&&s.evidence_count>0);
+  return {percent:mean(states.map(s=>s.mastery*100)),count:states.reduce((a,b)=>a+b.evidence_count,0),
+   mastered:states.length>0&&states.every(s=>['mastered','confirmed_mastered','likely_mastered'].includes(s.status))};
+ }
+ // A multi-skill question may inform multiple stars. Never sum stars for the class ranking.
+ let earned=0,possible=0,count=0;
+ for(const id of new Set(node.question_ids)){
+  const item=source.items[id];
+  if(!item||!item.possible)continue;
+  earned+=item.earned;possible+=item.possible;count+=item.count;
+ }
+ const percent=possible?Math.round(earned*1000/possible)/10:null;
+ return {percent,count,mastered:percent!=null&&percent>=80};
+}
+
+const symbols=`<svg class="defs" aria-hidden="true"><defs><symbol id="i-sparkle" viewBox="0 0 24 24"><path d="M10 3C9 10 8 11 2 12.5 8 14 9 15 10 22 11.4 15 12.4 14 18 12.5 12 11 11 10 10 3Z" fill="currentColor" stroke-width="1.3"/><path d="M18 2v6m-3-3h6m-2 11v4m-2-2h4"/></symbol>
+<symbol id="i-rank" viewBox="0 0 24 24"><path d="M6 3h12v4.8c0 5-2.6 8.2-6 8.2s-6-3.2-6-8.2ZM6 5H2v2a6 6 0 0 0 5.2 6M18 5h4v2a6 6 0 0 1-5.2 6M12 16v4M8 21h8"/></symbol>
+<symbol id="i-down" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol>
+<symbol id="i-check" viewBox="0 0 24 24"><path d="m4 12 5 5L20 6"/></symbol></defs></svg>`;
+const panel=`<aside id="board" aria-label="我的进度和班级排行榜">
+  <section id="progress">
+   <div class="summary">
+    <div class="gauge">
+     <svg viewBox="0 0 104 104" aria-hidden="true"><defs><linearGradient id="pulse" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#7ff1e8"/><stop offset=".48" stop-color="#7ebeff"/><stop offset="1" stop-color="#9982ff"/></linearGradient></defs>
+      <circle class="track" cx="52" cy="52" r="45"/><circle class="ticks" cx="52" cy="52" r="37"/>
+      <circle id="arc" pathLength="100" cx="52" cy="52" r="45"/>
+     </svg>
+     <strong id="overall"></strong>
+    </div>
+    <div class="about"><h2><span id="metric"></span></h2><div>已点亮 <b id="lit"></b><span> / <span id="total"></span></span> 颗星</div></div>
+    <button id="hideBoard" class="icon" aria-label="关闭排行榜" title="关闭排行榜"><i data-icon="close"></i></button>
+   </div>
+   <button id="nextLight" class="primary">随堂小测</button>
+  </section>
+  <section id="ranks">
+   <div class="boardTitle"><i data-icon="rank"></i><h2>班级排行榜</h2><span>同班分布</span></div>
+   <div class="rankFilter">
+    <label><select id="scope" aria-label="排名范围"><option value="all">全部主题</option></select><i data-icon="down"></i></label>
+    <span id="standing"></span>
+   </div>
+   <div id="ownRank"></div>
+   <div class="columns"><span>班内名次</span><span id="bandName"></span><span>人数</span></div>
+   <ol id="classmates"></ol>
+   <button id="method"><i data-icon="help"></i>点亮与排名规则</button>
+  </section>
+ </aside>`;
+
+export function studentStars(source){
+ return ui=>{
+  const {root,byId:$,signal,tag,button,icon,openPanel,popup,body,topics,points,index,
+   camera,navigate,render,requestTick,reduced,inFrame}=ui;
+  const replay=!!source.profile,metric=replay?'估计掌握度':'正式得分率';
+  const results=new Map(points.map(p=>[p,pointResult(index[p.id],source)]));
+  for(const p of points)p.statusColor=index[p.id].statusColor;
+  // Only keep point IDs in this tab, partitioned by batch, account and test.
+  const key='kf.star.v1.'+JSON.stringify([replay?'official-v1':'finals-public',source.student_id,source.profile?.node_id]);
+  let cached;
+  try{cached=JSON.parse(sessionStorage.getItem(key))}catch{}
+  const passed=new Set(Array.isArray(cached?.passed)?cached.passed:[]);
+  const observed=points.filter(p=>results.get(p).mastered).map(p=>p.id);
+  const fresh=points.filter(p=>Array.isArray(cached?.observed)&&observed.includes(p.id)
+   &&!cached.observed.includes(p.id)&&!passed.has(p.id));
+  function save(){
+   try{sessionStorage.setItem(key,JSON.stringify({passed:[...passed],observed}))}catch{}
+  }
+  save();
+  const lit=p=>results.get(p).mastered||passed.has(p.id);
+  const values=new Map(points.map(p=>[p,results.get(p).percent]));
+  for(const t of topics){
+   const members=t.nodes.map(p=>values.get(p)).filter(Number.isFinite);
+   values.set(t,source.ranks[t.id]?.percent??(replay?mean(members):null));
+  }
+  const score=p=>values.get(p)??0;
+  const planets=createPlanets({...ui,score,learned:lit});
+  const atlas=root.querySelector('.atlas'),main=root.querySelector('.explorer');
+  atlas.classList.add('student-map');
+  main.insertAdjacentHTML('beforeend',symbols+panel);
+  root.querySelector('h1').textContent='我的知识星图';
+  const toggle=button('',()=>showBoard($('board').hidden));
+  toggle.id='rankToggle';toggle.innerHTML=icon('rank')+'<span>排行榜</span>';
+  toggle.setAttribute('aria-label','排行榜');toggle.setAttribute('aria-controls','board');
+  $('all').after(toggle);
+  $('board').querySelectorAll('[data-icon]').forEach(e=>e.outerHTML=icon(e.dataset.icon));
+  $('tabs').insertAdjacentHTML('beforebegin','<div id="mine"></div>');
+  $('map').insertAdjacentHTML('beforeend','<div id="news" role="status" hidden></div>');
+  $('metric').textContent=metric;
+  $('bandName').textContent=metric;
+  $('total').textContent=points.length;
+  const overall=source.ranks.all?.percent??(replay?mean(points.map(p=>values.get(p)).filter(Number.isFinite)):null);
+  $('overall').textContent=pct(overall);
+  $('arc').style.strokeDasharray=(overall??0)+' 100';
+  for(const t of topics)$('scope').append(new Option(t.title,t.id));
+  const isDrawer=()=>atlas.clientWidth<=960;
+  let opened=!isDrawer(),lastWidthMode=isDrawer(),timer;
+  function syncBoard(){
+   const show=opened&&!camera().active;
+   $('board').hidden=!show;
+   toggle.setAttribute('aria-expanded',String(show));
+   $('map').inert=show&&isDrawer();
+  }
+  function showBoard(on){
+   opened=on;
+   if(opened&&camera().active)navigate('sky',camera().focus);
+   syncBoard();
+   (opened?$('scope'):toggle).focus({preventScroll:true})
+  }
+  const observer=new ResizeObserver(()=>{
+   if(lastWidthMode!==isDrawer()){
+    lastWidthMode=isDrawer();opened=!lastWidthMode;syncBoard()
+   }
+  });
+  observer.observe(atlas);
+  signal.addEventListener('abort',()=>{observer.disconnect();clearTimeout(timer)});
+  $('hideBoard').onclick=()=>showBoard(false);
+  function closeDrawer(){
+   if(!isDrawer()||$('board').hidden)return false;
+   showBoard(false);return true
+  }
+  function rankings(){
+   const rank=source.ranks[$('scope').value],list=$('classmates');
+   list.replaceChildren();
+   $('standing').textContent=rank?.count?rank.count+' 人参与':'暂无可比数据';
+   $('ownRank').replaceChildren(tag('span','我的名次'),tag('strong',rank?.rank?'第 '+rank.rank+' 名':'未参与'),
+    tag('b',pct(rank?.percent)));
+   if(!rank?.count){
+    list.append(tag('li',replay?'本次测验暂无班级排名。':'本主题暂无有效的正式评分。','empty'));return
+   }
+   let start=1;
+   const ranges=[[90,'90% 及以上'],[80,'80% – 89.9%'],[70,'70% – 79.9%'],[60,'60% – 69.9%'],[0,'低于 60%']];
+   for(const [lo,label] of ranges){
+    const count=rank.bands[lo]||0,end=start+count-1;
+    const row=tag('li','','classmate');
+    if(rank.rank>=start&&rank.rank<=end)row.classList.add('self');
+    const meter=tag('div','','person'),fill=tag('i');
+    fill.style.width=100*count/rank.count+'%';meter.append(tag('span',label),fill);
+    row.append(tag('span',count?(start===end?String(start):start+'–'+end):'—','position'),meter,tag('strong',count+' 人'));
+    list.append(row);start=end+1;
+   }
+  }
+  $('scope').onchange=()=>{rankings();refresh()};
+  $('method').onclick=()=>openPanel('点亮与排名规则',()=>{
+   body.append(tag('h3',metric),tag('p',replay?
+    '按当前测验已取得有效证据的指标计算平均掌握度，各指标只计一次。画像判为掌握的知识点会点亮。':
+    '正式测验只统计有效评分，按得分合计除以满分合计计算。星点使用关联题目的得分率，达到 80% 点亮。主题按题目主指标统计，总榜每份作答只计一次。得分率仅表示已评分表现。'),
+    tag('h3','班级排行榜'),tag('p','同班同一范围内按百分比保留一位小数排名，同分并列。无有效证据的同学不参与排名。下方只展示各分段的人数和位置范围。'),
+    tag('h3','随堂小测'),tag('p','自测通过也可点亮星点，记录仅保留在当前浏览器标签页。自测不修改正式成绩、诊断或班级排名。破折号表示暂无评分。'))
+  });
+  function notify(p,text){
+   const news=$('news');clearTimeout(timer);
+   news.hidden=false;news.style.setProperty('--c',p.color);
+   news.innerHTML=icon('sparkle');news.append(tag('strong',p.title),tag('span',text));
+   timer=setTimeout(()=>news.hidden=true,2700);
+  }
+  function quiz(p){
+   const [question,answers,correct,why]=exercises[p.id],done=passed.has(p.id);
+   openPanel('随堂小测 · '+p.title,()=>{
+    const box=tag('div','','quiz'),choices=tag('div','','choices'),tip=tag('p',done?why:'','feedback');
+    tip.setAttribute('role','status');box.append(tag('h3',question),choices,tip);body.append(box);
+    answers.forEach((answer,i)=>{
+     const option=button('',()=>{
+      if(i!==correct){
+       option.disabled=true;option.classList.add('retry');tip.textContent='再想一想，'+why;return
+      }
+      const newly=!lit(p);
+      popup.close();passed.add(p.id);save();closeDrawer();
+      if(camera().mode!=='sky'||!inFrame(p,-40))navigate('sky',p.topic,p);
+      refresh();
+      if(newly)planets.lightUp(p);
+      notify(p,newly?'答对了，已点亮':'小测通过');
+      render();requestTick()
+     });
+     option.append(tag('b','ABC'[i]),tag('span',answer));choices.append(option);
+     if(done){option.disabled=true;if(i===correct)option.classList.add('correct')}
+    });
+    box.append(tag('small',done?'本题已完成。':'答对即可点亮，仅在本标签页记录，不计入成绩和排名。'))
+   })
+  }
+  function refresh(){
+   const active=camera().active;
+   $('lit').textContent=points.filter(lit).length;
+   const pool=topics.find(t=>t.id===$('scope').value)?.nodes??points;
+   const todo=pool.filter(p=>exercises[p.id]&&!passed.has(p.id));
+   const next=todo.find(p=>!lit(p)&&inFrame(p,-55))||todo.find(p=>!lit(p))||todo[0];
+   $('nextLight').disabled=!next;
+   $('nextLight').innerHTML=icon(next?'sparkle':'check')+(next?'随堂小测':'小测已完成');
+   $('nextLight').onclick=next?()=>quiz(next):null;
+   for(const row of $('catalog').querySelectorAll('[data-star]')){
+    const p=points.find(n=>n.id===row.dataset.star);
+    row.firstElementChild.dataset.score=(lit(p)?'✦ ':'')+pct(values.get(p));
+    row.classList.toggle('lit',lit(p));
+   }
+   if(!active)return;
+   const value=results.get(active);
+   const text=tag('span',metric+' '+pct(value.percent)+' · '+value.count+' 条证据');
+   const test=button(passed.has(active.id)?'回看小测':'随堂小测',()=>quiz(active));
+   test.disabled=!exercises[active.id];
+   $('mine').replaceChildren(text,test);
+   if(lit(active))$('mine').append(tag('small',passed.has(active.id)?'✦ 自测通过':'✦ 已点亮'));
+  }
+  function update(mode,focus,active){
+   syncBoard();
+   $('scope').value=mode==='sky'?(focus?.id||'all'):'all';
+   $('counts').hidden=mode==='sky'&&!active&&!focus;
+   if(!$('scaleKey')){
+    const key=tag('div');key.id='scaleKey';
+    for(const label of ['未点亮','学习中','已点亮']){
+     const item=tag('span',label);item.prepend(tag('i'));key.append(item)
+    }
+    $('counts').after(key)
+   }
+   $('scaleKey').hidden=!$('counts').hidden;
+   rankings();refresh()
+  }
+  function caption(el,p){
+   const text=pct(values.get(p));
+   el.append(tag('span',text,'nodeScore'));
+   el.setAttribute('aria-label',p.title+'，'+(text==='—'?'暂无评分':metric+' '+text))
+  }
+  function ready(){
+   fresh.forEach((p,i)=>{
+    const timer=setTimeout(()=>{
+     if(!signal.aborted&&camera().mode==='sky'&&inFrame(p,-10)){
+      planets.lightUp(p);notify(p,'新点亮');requestTick()
+     }
+    },i*1600);
+    signal.addEventListener('abort',()=>clearTimeout(timer),{once:true})
+   })
+  }
+  return {planets,lit,caption,update,closeDrawer,ready};
+ }
+}

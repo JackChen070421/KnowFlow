@@ -14,19 +14,23 @@ function add(parent, tag, text) {
 }
 // The authored curriculum describes the public batch only. Never mix evaluation
 // records with its question identifiers or pass attempts into the map.
-function enableMap(questions) {
+function enableMap(questions, progress) {
   const open = el('open-map'), panel = el('map-view'), back = el('return-audit');
   const audit = document.querySelector('main');
   let dispose;
+  if (progress) open.textContent = '我的知识星图';
   open.hidden = false;
   open.onclick = async () => {
     open.disabled = true;
     try {
-      const [{mountMap}, {finalsCourse}] = await Promise.all([
-        import('./knowledge-map.js'), import('./star-curriculum.mjs')
+      const [{mountMap}, {finalsCourse}, student] = await Promise.all([
+        import('./knowledge-map.js'), import('./star-curriculum.mjs'),
+        progress ? import('./star-student.mjs') : null
       ]);
+      const course = finalsCourse(questions);
+      if (student) course.studentStars = student.studentStars(progress);
       panel.hidden = false;
-      dispose = mountMap(el('star-host'), finalsCourse(questions));
+      dispose = mountMap(el('star-host'), course);
       audit.inert = true;
       back.focus();
     } catch {
@@ -45,7 +49,9 @@ function enableMap(questions) {
   };
 }
 function show(data) {
-  if (data.dataset_id === 'finals-public') enableMap(data.questions);
+  if (data.dataset_id === 'finals-public') {
+    enableMap(data.questions, data.role === 'student' ? data.star_progress : null);
+  }
   const teacher = data.role === 'teacher';
   el('info').textContent = [data.dataset_id, 'v' + data.schema_version,
     teacher ? '教师视图' : '我的作答', '只读 · 展开查看原始作答，分数保留原值'].join('　');

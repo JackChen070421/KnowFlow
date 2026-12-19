@@ -1,7 +1,7 @@
 import {storyContent,mountNodeVisual} from './course-stories.mjs';
 import {makeTopics,logicRanks,captionLevel,maxTopicZoom,questionZoom,restTilt,projection,rotateCamera} from './star-geometry.mjs';
 
-export function mountStars(container,root,graph,questions,stories={},appendSources){
+export function mountStars(container,root,graph,questions,stories={},appendSources,studentFactory){
  const lifecycle=new AbortController(),{signal}=lifecycle;
  const byId=id=>root.getElementById(id),host=byId('map'),popup=byId('dialog'),body=byId('body');
  const index=Object.fromEntries(graph.nodes.map(n=>[n.node_id,n]));
@@ -286,7 +286,10 @@ export function mountStars(container,root,graph,questions,stories={},appendSourc
     ctx.globalCompositeOperation='source-over';
     ctx.globalAlpha=.14*lum*(selected?1:.55);
     line(course,t,t.color,.72,-.15);
-    for(const n of t.nodes)line(t,n,t.color,.72,-.21);
+    for(const n of t.nodes){
+     if(student)ctx.globalAlpha=(student.lit(n)?.36:.17)*lum*(selected?1:.55);
+     line(t,n,t.color,.72,-.21)
+    }
     ctx.globalCompositeOperation='lighter'
    }
   }
@@ -327,12 +330,22 @@ export function mountStars(container,root,graph,questions,stories={},appendSourc
   ctx.globalCompositeOperation='source-over';
   for(const n of points){
    const selected=detail===n,bright=!highlight||selected||neighbors.has(n)||n.topic===highlight;
+   if(student){
+    ctx.globalAlpha=1;
+    student.planets.paintStar(n,size,lum,bright?1:.62,selected,neighbors.has(n));
+    continue
+   }
    ctx.globalAlpha=selected||hover===n?1:lum*(bright?.5+.41*reveal:selectedPoint?.64:.35);
    const s=(selected?4.2:bright||hover===n?2.7:2.25)*size*n.d;
    if(selected||neighbors.has(n))ring(n.x,n.y,s+5,n.color,selected?.75:.75*reveal,1,0,.8);
    star(ctx,n.x,n.y,index[n.id].statusColor?s*1.45:s,index[n.id].statusColor||n.color,selected)
   }
   for(const t of topics){
+   if(student){
+    ctx.globalAlpha=1;
+    student.planets.paintPlanet(t,!highlight||t===highlight||highlight.topic===t?1:.66,lum);
+    continue
+   }
    ctx.globalAlpha=lum*(t===hover?1:selectedPoint?.75:!highlight||t===highlight||highlight.topic===t?1:.45);
    const r=(selectedPoint?3.9:5.2)*size*t.d;
    ring(t.x,t.y,r*2.03,t.color,.57,1,0,.9);
@@ -356,7 +369,9 @@ export function mountStars(container,root,graph,questions,stories={},appendSourc
   let b=captions.get(p);
   if(!b){
    b=button(p.title,()=>selectObject(p));
-   if(topics.includes(p)){
+   if(student&&(topics.includes(p)||p.topic&&!p.code)){
+    student.caption(b,p);
+   }else if(topics.includes(p)){
     const symbol=tag('b',p.symbol);symbol.setAttribute('aria-hidden','true');
     b.prepend(symbol)
    }
@@ -394,14 +409,14 @@ export function mountStars(container,root,graph,questions,stories={},appendSourc
   }
   const hubs=topics.filter(t=>!(showQuestions&&selectedPoint)&&inFrame(t,-8));
   for(const t of hubs.sort((a,b)=>b.d-a.d)){
-   const w=t.title.length*(tight?13:clamp(canvasW*.0122,15,20))+(tight?22:60);
-   const offset=(tight?33:41)*Math.min(1.24,Math.sqrt(view.k));
+   const w=t.title.length*(tight?13:clamp(canvasW*.0122,15,20))+(student?68:tight?22:60);
+   const offset=student?student.planets.topicRadius(t)+(tight?21:26):(tight?33:41)*Math.min(1.24,Math.sqrt(view.k));
    if(!place(t,'hub',0,offset,w,38)&&!place(t,'hub',0,-offset,w,38))place(t,'hub',0,offset,w,36,true)
   }
   if(!showPoints&&!hover?.topic)return;
   // Reserve space for the luminous centers and other clickable knowledge points.
   for(const p of [course,...topics,...points]){
-   const r=points.includes(p)?8:18;
+   const r=points.includes(p)?8:student&&p!==course?student.planets.topicRadius(p)+4:18;
    boxes.push({l:p.x-r,t:p.y-r,r:p.x+r,b:p.y+r})
   }
   if(showQuestions&&selectedPoint&&$('satellites').checked){
@@ -411,7 +426,7 @@ export function mountStars(container,root,graph,questions,stories={},appendSourc
   function label(n,em,required){
    if(!inFrame(n,-2))return;
    const font=W<=620?13:clamp(canvasW*.012,15,18);
-   const w=n.title.length*(em?15:font)+(em?26:12),h=em?34:font+11;
+   const w=n.title.length*(em?15:font)+(em?(student?86:26):12),h=em?34:font+11;
    const side=n.x>n.topic.x?1:-1,above=n.y<n.topic.y?-1:1;
    const dy=(em?32:25)*above,dx=side*(w*.5+9);
    const options=[[0,dy],[dx,0],[0,-dy],[-dx,0],[dx,dy],[-dx,dy],[dx,-dy],[-dx,-dy]];
@@ -506,6 +521,7 @@ export function mountStars(container,root,graph,questions,stories={},appendSourc
  const fx=sparks.getContext('2d'),glints=[];
  function twinkle(now){
   fx.clearRect(0,0,canvasW,canvasH);
+  student?.planets.celebrate(now);
   if(mode!=='sky'||!$('motion').checked||active)return;
   for(const {a,b,mid,color,offset,speed} of moving){
    const t=(offset+now*.001*speed)%1,k=1-t;
@@ -552,12 +568,12 @@ export function mountStars(container,root,graph,questions,stories={},appendSourc
    render()
   }else if(spin&&dt>24){
    rotateView(dt*.000105);render()
-  }else if(animated&&dt>37)twinkle(now);
+  }else if(animated&&dt>(student?.planets.animating?12:37))twinkle(now);
   else {requestTick();return}
   lastFrame=now;requestTick()
  }
  function requestTick(){
-  animated=$('motion').checked&&mode==='sky'&&!active;
+  animated=student?.planets.animating||($('motion').checked&&mode==='sky'&&!active);
   if(!signal.aborted&&!frameId&&(flight||spin||animated)&&!document.hidden)frameId=requestAnimationFrame(tick)
  }
  function fly(v,instant=false){
@@ -614,7 +630,7 @@ export function mountStars(container,root,graph,questions,stories={},appendSourc
   const oldW=W,oldCy=cy;
   W=host.clientWidth;H=host.clientHeight;
   if(!W||!H)return;
-  const width=host.parentElement.clientWidth,height=host.parentElement.clientHeight;
+  const width=student?W:host.parentElement.clientWidth,height=student?H:host.parentElement.clientHeight;
   const density=Math.min(window.devicePixelRatio||1,2);
   host.parentElement.classList.toggle('compact-legend',W<820);
   host.style.setProperty('--scene-width',width+'px');
@@ -626,7 +642,7 @@ export function mountStars(container,root,graph,questions,stories={},appendSourc
    rx=Math.min(.517*width,.99*height);ry=Math.min((height-(height<460?70:108))*.55,.72*width);
    if(height>width){rx=width*.525;ry=(height-120)*.486}
    scaleCanvas($('space'));scaleCanvas($('sky'));scaleCanvas(sparks);lastSky=''
-  }else if(animate){
+  }else if(animate&&rx&&ry){
    // The visible center shifts when the reader opens. Cancel this shift
    // on the first frame, then let the camera bring the selected star across.
    view.x+=(W-oldW)/2/rx/view.k;
@@ -648,7 +664,8 @@ export function mountStars(container,root,graph,questions,stories={},appendSourc
    if(p.code&&(!$('satellites').checked||view.k<1.55&&p.parent!==active))continue;
    const d=Math.hypot(pt.x-p.x,pt.y-p.y);
    if(p.code&&winner&&!winner.code&&min<=10)continue;
-   if(d<(p.code?9:p.topic?15:23)&&d<min){winner=p;min=d}
+   const hit=p.code?9:p.topic?15:student&&p!==course?Math.max(23,student.planets.topicRadius(p)+4):23;
+   if(d<hit&&d<min){winner=p;min=d}
   }
   return winner
  }
@@ -773,6 +790,7 @@ export function mountStars(container,root,graph,questions,stories={},appendSourc
   scene.setAttribute('aria-label',mode==='logic'?'拖动平移逻辑图，滚轮缩放，数字 0 复位':
    '左键拖动旋转星图，右键拖动平移，滚轮缩放，方向键旋转，按住 Shift 加方向键平移，数字 0 复位');
   reader.hidden=!active;
+  student?.update(mode,focus,active);
  }
  function navigate(next,topic=null,point=null,restore=null){
   halt();hover=null;clearLesson();
@@ -876,6 +894,7 @@ export function mountStars(container,root,graph,questions,stories={},appendSourc
    section.style.setProperty('--c',t.color);section.append(title);
    for(const p of t.nodes){
     const n=index[p.id],b=button('',()=>selectObject(p));
+    if(student)b.dataset.star=p.id;
     b.append(tag('b',p.title),tag('span',n.summary),tag('small',n.source_locator));
     b.insertAdjacentHTML('beforeend',icon('next'));section.append(b)
    }
@@ -990,11 +1009,12 @@ export function mountStars(container,root,graph,questions,stories={},appendSourc
   if(e.key==='Escape'){
    if(!matches.hidden){e.preventDefault();closeSearch()}
    else if(!$('options').hidden)$('layers').click();
+   else if(student?.closeDrawer())return;
    else if(active)previous();
    else navigate(mode);
    return
   }
-  if(e.target===query)return;
+  if(e.target===query||e.target.tagName==='SELECT')return;
   if(e.key==='/'){e.preventDefault();query.focus()}
   if(e.key==='0')navigate(mode);
   if(mode!=='list'&&e.target.tagName!=='INPUT'){
@@ -1002,7 +1022,13 @@ export function mountStars(container,root,graph,questions,stories={},appendSourc
    if(e.key==='-')zoom(.8)
   }
  },{signal});
+ const student=studentFactory?.({
+  root,byId,signal,tag,button,icon,openPanel,popup,body,topics,points,index,
+  ctx,fx,haze,ring,rgba,inFrame,requestTick,render,reduced,navigate,
+  camera:()=>({canvasW,canvasH,view,focus,hover,mode,active})
+ });
  buildCatalog();update();resize();
+ student?.ready();
  const deepLink=container.dataset.focus;
  if(deepLink){
   const match=points.find(p=>p.id===deepLink||index[p.id].indicator_ids.includes(deepLink));
@@ -1010,7 +1036,8 @@ export function mountStars(container,root,graph,questions,stories={},appendSourc
  }
  const observeSize=new ResizeObserver(()=>{
   if(signal.aborted)return;
-  if(W!==host.clientWidth||H!==host.clientHeight||canvasW!==host.parentElement.clientWidth||canvasH!==host.parentElement.clientHeight)resize()
+  if(W!==host.clientWidth||H!==host.clientHeight||
+    (!student&&(canvasW!==host.parentElement.clientWidth||canvasH!==host.parentElement.clientHeight)))resize()
  });
  observeSize.observe(host);observeSize.observe(host.parentElement);
  return ()=>{

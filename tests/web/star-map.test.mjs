@@ -4,9 +4,24 @@ import {readFileSync} from 'node:fs';
 import {runInNewContext} from 'node:vm';
 import {makeTopics,logicRanks,captionLevel,rotateCamera,projectPoint} from '../../src/knowflow/web/static/star-geometry.mjs';
 import {finalsCourse} from '../../src/knowflow/web/static/star-curriculum.mjs';
+import {pointResult} from '../../src/knowflow/web/static/star-student.mjs';
+import {exercises} from '../../src/knowflow/web/static/star-practice.mjs';
 
 const graph=finalsCourse().curriculum_graph;
 const legacy=JSON.parse(readFileSync(new URL('../../knowledge/curriculum_graph.json',import.meta.url)));
+
+test('student stars use graded questions once, preserve missing evidence and respect replay states',()=>{
+ const node={question_ids:['q','q','r'],indicator_ids:['K']};
+ const items={q:{earned:1,possible:2,count:1},r:{earned:3,possible:3,count:1}};
+ assert.deepEqual(pointResult(node,{items}),{percent:80,count:2,mastered:true});
+ assert.equal(pointResult(node,{items:{}}).percent,null);
+ const state={knowledge_id:'K',mastery:.75,evidence_count:2,status:'mastered'};
+ assert.deepEqual(pointResult(node,{profile:{knowledge_states:[state]}}),{percent:75,count:2,mastered:true});
+ for(const n of [...graph.nodes,...legacy.nodes]){
+  const [prompt,answers,key,reason]=exercises[n.node_id];
+  assert.ok(prompt&&answers[key]&&reason);
+ }
+});
 
 test('offline modules expose a working camera and contain no account question text',()=>{
  const html=readFileSync(new URL('../../examples/knowledge-map/index.html',import.meta.url),'utf8');

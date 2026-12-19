@@ -24,15 +24,16 @@ export function mountMap(container,kb,openKnowledge,profile=null,training=null,i
   // Shadow styles load asynchronously. Measuring unstyled canvases on a cold
   // load can feed their intrinsic dimensions back into the next resize.
   atlas.hidden=true;
-  for(const url of ['/knowledge-map.css','/panel-resize.css']){
+  const sheets=['/knowledge-map.css','/panel-resize.css'];
+  if(kb.studentStars)sheets.push('/star-student.css');
+  let pending=sheets.length;
+  for(const url of sheets){
    const link=document.createElement('link');
-   if(url==='/knowledge-map.css'){
-    link.onload=start;
-    link.onerror=()=>{
-     if(atlas.parentNode===root)root.textContent='星图样式加载失败，请刷新页面重试。';
-    };
-   }
-   link.rel='stylesheet';link.href=url;root.prepend(link);
+   link.onload=()=>{if(--pending===0)start()};
+   link.onerror=()=>{
+    if(atlas.parentNode===root)root.textContent='星图样式加载失败，请刷新页面重试。';
+   };
+   link.rel='stylesheet';link.href=url;atlas.before(link);
   }
  }
  return ()=>{unmount?.();root.replaceChildren()};
@@ -128,6 +129,6 @@ function bindMap(container,root,kb,openKnowledge,profile,training){
    src.append(b);
   }
  }
- const unmount=mountStars(container,root,{...graph,nodes},questions,kb.stories,appendSources);
+ const unmount=mountStars(container,root,{...graph,nodes},questions,kb.stories,appendSources,kb.studentStars);
  return ()=>{unmount();resizer.dispose()};
 }

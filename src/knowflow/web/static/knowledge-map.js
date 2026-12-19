@@ -65,7 +65,7 @@ function bindMap(container,root,kb,openKnowledge,profile,training){
   const question_ids=n.question_ids||[...new Set(mapped)];
   for(const id of mapped){
    const item=materialById.get(id);
-   if(item)questions[id]=item.title||item.name||id;
+   if(item)questions[id]=String(item.title||item.name||'').replace(/^[A-Z]+-?\d+[\s·、：:.-]*/i,'').trim();
   }
   return {...n,indicator_ids:ids,question_ids,step_ids:n.step_ids||[]};
  });

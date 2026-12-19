@@ -265,6 +265,16 @@ class AuthStore:
     def usernames(self) -> list[str]:
         return sorted(self._users)
 
+    def student_display_names(self) -> dict[str, str]:
+        """Return only configured student names, excluding ID-based defaults."""
+        names = {}
+        for user in self._users.values():
+            sid = user.get("student_id")
+            name = str(user.get("display_name") or "").strip()
+            if user.get("role") == "student" and sid and name and sid not in name:
+                names[sid] = name
+        return names
+
     def authenticate(self, username: str, password: str) -> Account | None:
         user = self._users.get((username or "").strip())
         if user is None:

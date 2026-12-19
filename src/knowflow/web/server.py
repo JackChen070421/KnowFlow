@@ -39,6 +39,7 @@ ASSETS = {
     "/charts.js": "text/javascript",
     "/knowledge-map.js": "text/javascript",
     "/star-map.mjs": "text/javascript",
+    "/star-labels.mjs": "text/javascript",
     "/star-geometry.mjs": "text/javascript",
     "/star-curriculum.mjs": "text/javascript",
     "/star-template.mjs": "text/javascript",
@@ -81,11 +82,11 @@ LOGIN_FAILURE_DELAY = 0.4
 OPEN_ACCOUNT = Account("local", "teacher", None, "本机")
 
 
-def scope_snapshot(snapshot: dict, account: Account) -> dict:
+def scope_snapshot(snapshot: dict, account: Account, display_names=None) -> dict:
     """Return the part of the validated snapshot this account may see.
 
     Students get their own profiles, recommendations, records and statistics
-    plus class-level aggregates (which carry no per-student rows). The raw
+    plus class aggregates and up to five leaderboard names per scope. The raw
     quality report and the disputed-score review are teacher-only.
     """
 
@@ -101,7 +102,7 @@ def scope_snapshot(snapshot: dict, account: Account) -> dict:
     if account.role != "student":
         return scoped
     sid = account.student_id
-    scoped["star_standings"] = replay_standings(snapshot, sid)
+    scoped["star_standings"] = replay_standings(snapshot, sid, display_names)
     scoped["students"] = [s for s in snapshot["students"] if s["student_id"] == sid]
     for key in ("profiles", "recommendations", "stats"):
         scoped[key] = {
@@ -162,11 +163,14 @@ def create_server(
         learning = LearningStore(repo_root() / 'data/learning' / snapshot['meta']['dataset_id'], snapshot, knowledge_base)
     scoped_cache: dict[str, bytes] = {}
 
+    def leaderboard_names(account: Account):
+        return auth.student_display_names() if auth and account.role == "student" else {}
+
     def snapshot_bytes(account: Account) -> bytes:
         key = account.student_id if account.role == "student" else "teacher"
         if key not in scoped_cache:
             scoped_cache[key] = json.dumps(
-                scope_snapshot(snapshot, account), ensure_ascii=False
+                scope_snapshot(snapshot, account, leaderboard_names(account)), ensure_ascii=False
             ).encode("utf-8")
         return scoped_cache[key]
 
@@ -456,7 +460,7 @@ def create_server(
             if finals:
                 if path == "/api/finals":
                     from knowflow.web.finals import project
-                    self.json(project(snapshot, account))
+                    self.json(project(snapshot, account, leaderboard_names(account)))
                 elif path == "/api/finals/companion":
                     self.companion(account)
                 else:
@@ -795,7 +799,9 @@ def create_server(
                     return
                 try:
                     values = payload.get("profile") if isinstance(payload.get("profile"), dict) else payload
-                    self.json(auth.update_profile(account.username, values))
+                    updated = auth.update_profile(account.username, values)
+                    scoped_cache.clear()
+                    self.json(updated)
                 except ValueError as exc:
                     self.json({"error": str(exc)}, 400)
                 return

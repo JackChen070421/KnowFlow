@@ -6,10 +6,84 @@ import {makeTopics,logicRanks,captionLevel,rotateCamera,projectPoint} from '../.
 import {finalsCourse} from '../../src/knowflow/web/static/star-curriculum.mjs';
 import {pointResult,indicatorIssues} from '../../src/knowflow/web/static/star-student.mjs';
 import {ecology,traceRoots} from '../../src/knowflow/web/static/star-growth.mjs';
+import {createMapLabels,placeQuestionCaption,relationTarget,relationHint,relationGroups,appendRelationSummary} from '../../src/knowflow/web/static/star-labels.mjs';
 import {exercises} from '../../src/knowflow/web/static/star-practice.mjs';
 
 const graph=finalsCourse().curriculum_graph;
 const legacy=JSON.parse(readFileSync(new URL('../../knowledge/curriculum_graph.json',import.meta.url)));
+
+test('Chinese labels cover every exercise, indicator and scoring step without exposing IDs',()=>{
+ const names=createMapLabels(graph.nodes);
+ const ids=new Set(graph.nodes.flatMap(n=>n.question_ids));
+ const titles=[...ids].map(names.question);
+ assert.equal(new Set(titles).size,76);
+ for(const title of titles)assert.match(title,/^[\p{Script=Han}]{2,9}$/u);
+ assert.equal(names.question('Q075'),'负数乘方');
+ for(const node of graph.nodes){
+  for(const id of node.indicator_ids)assert.match(names.indicator(id),/^[\p{Script=Han}]+$/u);
+  assert.doesNotMatch(names.source(node.source_locator),/B\d{2}/);
+ }
+ for(const step of graph.steps)assert.match(names.step(step.step_id),/^第[一二三四五六七八九]步$/);
+ const old=createMapLabels([{title:'整式加减',indicator_ids:['K-02'],question_ids:['M-001','M-002']}],{'M-001':'M-001 · 去括号'});
+ assert.equal(old.question('M-001'),'去括号');
+ assert.equal(old.question('M-002'),'整式加减');
+ assert.equal(old.indicator('K-02'),'整式加减');
+});
+
+test('the lesson links use direction for prerequisites and show both ends of symmetric links',()=>{
+ const nodes=new Map(graph.nodes.map(n=>[n.node_id,{id:n.node_id,title:n.title}]));
+ const edges=graph.edges.map(edge=>({edge,a:nodes.get(edge.source_node_id),b:nodes.get(edge.target_node_id),kind:edge.relation_type}));
+ const groupsFor=p=>relationGroups(p,edges.filter(l=>l.a===p||l.b===p));
+ const mixed=nodes.get('C-028'),groups=groupsFor(mixed);
+ assert.deepEqual(groups.map(g=>[g.label,g.items.length]),[['先修',4],['后续',1]]);
+ assert.equal(groups[1].items[0].b.title,'代入求值');
+ for(const l of edges)for(const p of [l.a,l.b]){
+  const group=groupsFor(p).find(g=>g.items.includes(l));
+  const expected=l.kind==='prerequisite'?(l.a===p?'后续':'先修'):l.kind==='related_to'?'相关':'易混';
+  assert.equal(group.label,expected);
+  const peer=l.a===p?l.b:l.a;
+  assert.equal(relationHint(p,peer,edges),expected+' '+peer.title);
+ }
+ const tag=(type,text)=>({type,text,children:[],append(...items){this.children.push(...items)},setAttribute(){}});
+ const lesson=tag('div'),visited=[];
+ appendRelationSummary(lesson,groups,mixed,{tag,button:(title,click)=>({title,click}),jump:id=>visited.push(id)});
+ for(const row of lesson.children[0].children)for(const link of row.children[1].children)link.click();
+ assert.deepEqual(visited.sort(),['C-002','C-024','C-025','C-026','C-027']);
+});
+
+test('sky hit testing follows the visible curve in either direction, including off-screen peers',()=>{
+ const a={x:50,y:50},b={x:450,y:50},c={x:50,y:1050};
+ const cross={a,b,mid:{x:250,y:106}},down={a,b:c,mid:{x:140,y:550}};
+ const routes=[cross,down];
+ assert.equal(relationTarget(routes,a,{x:250,y:78}),b);
+ assert.equal(relationTarget(routes,b,{x:250,y:78}),a);
+ assert.equal(relationTarget(routes,a,{x:83.75,y:300}),c);
+ assert.equal(relationTarget(routes,a,{x:250,y:50}),null);
+ assert.equal(relationTarget(routes,a,{x:250,y:88}),null);
+ assert.equal(relationTarget(routes,a,{x:250,y:88},12),b);
+ assert.equal(relationTarget(routes,c,{x:250,y:78}),null);
+ assert.equal(relationTarget([],a,{x:250,y:78}),null);
+ assert.equal(relationTarget([{a,b:a,mid:a}],a,a),null);
+});
+
+test('nearby sky links resolve to the closest stroke, independent of drawing order',()=>{
+ const a={x:20,y:20},b={x:220,y:20},c={x:220,y:30};
+ const routes=[{a,b,mid:{x:120,y:48}},{a,b:c,mid:{x:118.6,y:53}}];
+ const pt={x:120,y:35};
+ assert.equal(relationTarget(routes,a,pt),b);
+ assert.equal(relationTarget(routes.reverse(),a,pt),b);
+});
+
+test('longer exercise captions reserve more space and a hovered exercise stays visible',()=>{
+ const widths=[];
+ for(const title of ['去括号','等式两边同减']){
+  placeQuestionCaption({title,x:1,y:1,parent:{x:0,y:0}},(q,cls,x,y,w,h,force)=>{
+   if(force)widths.push(w);
+   return false;
+  },true);
+ }
+ assert.deepEqual(widths,[50,86]);
+});
 
 test('student stars use graded questions once, preserve missing evidence and respect replay states',()=>{
  const node={question_ids:['q','q','r'],indicator_ids:['K']};
@@ -62,7 +136,7 @@ test('the two editions only use the nodes and edges of their own curriculum',()=
  assert.equal(graph.edges.length,43);
  assert.equal(new Set(graph.nodes.flatMap(n=>n.question_ids)).size,76);
 });
-test('topic zoom never shows question numbers, even on a wide screen',()=>{
+test('topic zoom never shows exercise labels, even on a wide screen',()=>{
  for(const [k,level] of [[.8,0],[1,1],[1.44,1],[1.45,2],[2.5,2],[3.1,2],[3.2,3],[6,3]]){
   assert.equal(captionLevel(k),level);
  }

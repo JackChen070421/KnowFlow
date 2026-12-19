@@ -48,12 +48,13 @@ const panel=`<aside id="board" aria-label="我的进度和班级排行榜">
    <button id="nextLight" class="primary">随堂小测</button>
   </section>
   <section id="ranks">
-   <div class="boardTitle"><i data-icon="rank"></i><h2>班级排行榜</h2><span>同班分布</span></div>
+   <div class="boardTitle"><i data-icon="rank"></i><h2>班级排行榜</h2><span>同班前五</span></div>
    <div class="rankFilter">
     <label><select id="scope" aria-label="排名范围"><option value="all">全部主题</option></select><i data-icon="down"></i></label>
     <span id="standing"></span>
    </div>
    <div id="ownRank"></div>
+   <ol id="leaders" aria-label="班级前五名"></ol>
    <div class="columns"><span>班内名次</span><span id="bandName"></span><span>人数</span></div>
    <ol id="classmates"></ol>
    <button id="method"><i data-icon="help"></i>点亮与排名规则</button>
@@ -141,6 +142,16 @@ export function studentStars(source,showGrowth=false){
   }
   function rankings(){
    const rank=source.ranks[$('scope').value],list=$('classmates');
+   const leaders=$('leaders');
+   leaders.replaceChildren();
+   for(const peer of (rank?.leaders||[]).slice(0,5)){
+    const row=tag('li','','leader place-'+peer.rank+(peer.self?' self':''));
+    const name=tag('span',peer.name);
+    name.title=peer.name;
+    row.append(tag('b',String(peer.rank)),name);
+    if(peer.self)row.append(tag('small','我'));
+    leaders.append(row);
+   }
    list.replaceChildren();
    $('standing').textContent=rank?.count?rank.count+' 人参与':'暂无可比数据';
    $('ownRank').replaceChildren(tag('span','我的名次'),tag('strong',rank?.rank?'第 '+rank.rank+' 名':'未参与'),
@@ -165,7 +176,7 @@ export function studentStars(source,showGrowth=false){
    body.append(tag('h3',metric),tag('p',replay?
     '按当前测验已取得有效证据的指标计算平均掌握度，各指标只计一次。画像判为掌握的知识点会点亮。':
     '正式测验只统计有效评分。星点显示关联题的得分合计除以满分合计。主题按题目主指标统计，总榜每份作答只计一次。得分率仅表示已评分表现。'),
-    tag('h3','班级排行榜'),tag('p','同班同一范围内按百分比保留一位小数排名，同分并列。无有效证据的同学不参与排名。下方只展示各分段的人数和位置范围。'),
+    tag('h3','班级排行榜'),tag('p','同班同一范围内按百分比保留一位小数排名，同分并列。无有效证据的同学不参与排名。榜单展示前五位同学的名称。未设置名称时使用匿名昵称。下方显示各分段人数和名次范围。'),
     tag('h3','随堂小测'),tag('p',growth?'答对会短暂闪亮，仅在本标签页记录。小测不改变星球生态、诊断、成绩或排名。':'自测通过也可点亮星点，记录仅保留在当前浏览器标签页。自测不修改正式成绩、诊断或班级排名。破折号表示暂无评分。'))
    if(growth)body.append(tag('h3','星球生态'),tag('p','星球按正式作答中的具体操作显示。无直接记录或只有一次观察时保留雾层。多次同类错误呈现荒漠，偶发或待核实呈现萌芽。两份未见问题的直接记录呈现绿洲。已改正或至少三份直接记录未见问题且无其他待核实操作时呈现繁盛，计入点亮。生态仅帮助阅读证据，不代表掌握概率。'),
     tag('p','点开星球生长，可回看 N01 与正式测验的差异。有补充作答时可另看含 N03 的复核。橙色虚线从关联题指向曾直接出错的操作，点击追溯可核对记录。'))

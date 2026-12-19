@@ -1254,7 +1254,7 @@ const starTemplate=`<div class="atlas"><div class="shell">
  </button>
  <span class="divider"></span><h1>数学知识星图</h1>
  <div id="finder">
-  <label><i data-icon="search"></i><input id="query" type="search" autocomplete="off" placeholder="搜索知识点、题号或指标" aria-label="搜索知识点、题号或指标" aria-controls="matches"><kbd>/</kbd></label>
+  <label><i data-icon="search"></i><input id="query" type="search" autocomplete="off" placeholder="搜索知识点、题目或指标" aria-label="搜索知识点、题目或指标" aria-controls="matches"><kbd>/</kbd></label>
   <div id="matches" class="glass" hidden></div>
  </div>
  <nav>
@@ -1330,8 +1330,134 @@ const starTemplate=`<div class="atlas"><div class="shell">
 
 return {starTemplate};
 })();
+modules['star-labels.mjs']=(()=>{
+// Short captions are presentation metadata. Lookups and navigation keep the original keys.
+const questionNames={
+ Q001:'列式求总价', Q002:'代入求值', Q003:'辨认同类项', Q004:'合并系数',
+ Q005:'去括号', Q006:'周长列式', Q007:'平方项求值', Q008:'同类项条件',
+ Q009:'整式化简', Q010:'分配律展开', Q011:'连续整数', Q012:'合并同类项',
+ Q013:'负数代入', Q014:'人数倍数', Q015:'多项式相减', Q016:'去括号变号',
+ Q017:'合并平方项', Q018:'整式推理', Q019:'等式两边同减', Q020:'系数化为一',
+ Q021:'判断去括号', Q022:'展开解方程', Q023:'等式两边同加', Q024:'分数系数',
+ Q025:'方程去分母', Q026:'检验方程解', Q027:'倍数列方程', Q028:'方程组求解',
+ Q029:'相加消元', Q030:'代入求解', Q031:'代入与回代', Q032:'代入消元',
+ Q033:'单价列式', Q034:'票价问题', Q035:'相减消元', Q036:'方程组建模',
+ Q037:'移项求解集', Q038:'同除正数', Q039:'移项求上界', Q040:'数轴画解集',
+ Q041:'同除负数', Q042:'不等号变向', Q043:'负系数求解', Q044:'数轴判解',
+ Q045:'求解集交集', Q046:'分步求交集', Q047:'判断端点', Q048:'判断有无解',
+ Q049:'变号再求交', Q050:'票价限制', Q051:'优惠后价格', Q052:'数量下限',
+ Q053:'双边不等式', Q054:'取值范围', Q055:'去括号移项', Q056:'两边含未知数',
+ Q057:'移项与化简', Q058:'去分母求解', Q059:'代入后回代', Q060:'消元后回代',
+ Q061:'去括号求解', Q062:'变号求解集', Q063:'不等式去分母', Q064:'求公共解',
+ Q065:'解不等式组', Q066:'预算上限', Q067:'负数减负数', Q068:'正数减负数',
+ Q069:'异号相加', Q070:'负数减正数', Q071:'加减混算', Q072:'负数相乘',
+ Q073:'除以负数', Q074:'负数相除', Q075:'负数乘方', Q076:'四则混算'
+};
+const indicatorNames={
+ T00I1:'有理数加减', T00I2:'乘除与乘方',
+ T01I1:'列式与求值', T01I2:'整式化简', T01I3:'整式应用',
+ T02I1:'解一元一次方程', T02I2:'方程组消元', T02I3:'方程建模',
+ T03I1:'解一元一次不等式', T03I2:'求公共解集', T03I3:'不等式应用'
+};
+
+function createMapLabels(nodes,materials={}){
+ const questions=new Map(),indicators=new Map();
+ for(const n of nodes){
+  for(const id of n.question_ids){
+   if(questions.has(id))continue;
+   const short=String(materials[id]||'').replace(/^[A-Z]+-?\d+[\s·、：:.-]*/i,'').trim();
+   const title=/^[\u4e00-\u9fff]{2,10}$/.test(short)?short:n.title;
+   questions.set(id,questionNames[id]||title);
+  }
+  for(const id of n.indicator_ids)if(!indicators.has(id))indicators.set(id,indicatorNames[id]||n.title);
+ }
+ function step(id){
+  const num=Number(id.split('P').pop());
+  return num?'第'+('一二三四五六七八九十'[num-1]||num)+'步':'解题步骤';
+ }
+ return {
+  question:id=>questions.get(id)||'关联练习',
+  indicator:id=>indicators.get(id)||'知识指标',
+  step,
+  source:text=>(text||'').replace(/^(?:B|M-?)\d+\s*/,'').replace(/^§([\d.]+)，/,'第 $1 节 · ')
+ };
+}
+
+function placeQuestionCaption(q,place,hovered){
+ const w=q.title.length*12+14,dx=(q.x<q.parent.x?-1:1)*(w/2+8),dy=q.y<q.parent.y?-15:15;
+ for(const [x,y] of [[0,dy],[dx,0],[0,-dy],[-dx,0],[dx,dy],[-dx,dy]]){
+  if(place(q,'grain',x,y,w,20))return;
+ }
+ if(hovered)place(q,'grain',0,dy,w,20,true);
+}
+
+const relationTypes=[
+ {key:'before',label:'先修',title:'先修知识'},
+ {key:'after',label:'后续',title:'后续应用'},
+ {key:'confused',label:'易混',title:'易混知识'},
+ {key:'related',label:'相关',title:'相关方法'}
+];
+
+function relationIndex(point,link){
+ return link.kind==='prerequisite'?(link.a===point?1:0):link.kind==='confusable_with'?2:3;
+}
+
+function relationHint(point,peer,routes){
+ const link=routes.find(({a,b})=>(a===point&&b===peer)||(b===point&&a===peer));
+ return link?relationTypes[relationIndex(point,link)].label+' '+peer.title:peer.title;
+}
+
+function relationGroups(point,links){
+ const groups=relationTypes.map(type=>({...type,items:[]}));
+ for(const link of links){
+  groups[relationIndex(point,link)].items.push(link);
+ }
+ return groups.filter(g=>g.items.length);
+}
+
+function appendRelationSummary(lesson,groups,point,{tag,button,jump}){
+ if(!groups.length)return;
+ const summary=tag('div','','lesson-links');
+ summary.setAttribute('role','group');
+ summary.setAttribute('aria-label','知识点关系');
+ for(const {key,label,items} of groups){
+  const row=tag('div','',key),links=tag('div');
+  row.append(tag('b',label),links);
+  for(const l of items){
+   const peer=l.a===point?l.b:l.a;
+   const link=button(peer.title,()=>jump(peer.id));
+   if(l.edge.rationale)link.title=l.edge.rationale;
+   links.append(link);
+  }
+  summary.append(row);
+ }
+ lesson.append(summary);
+}
+
+// Curves use the same screen coordinates and quadratic control point as the
+// canvas stroke. Its control point is offset perpendicular to the chord, so
+// projecting onto the chord recovers the Bézier parameter along the line.
+function relationTarget(curves,active,pt,radius=7){
+ let best=radius*radius,target=null;
+ for(const {a,b,mid} of curves){
+  if(a!==active&&b!==active)continue;
+  const dx=b.x-a.x,dy=b.y-a.y,len2=dx*dx+dy*dy;
+  if(!len2)continue;
+  const t=((pt.x-a.x)*dx+(pt.y-a.y)*dy)/len2;
+  if(t<0||t>1)continue;
+  const u=1-t;
+  const x=u*u*a.x+2*u*t*mid.x+t*t*b.x,y=u*u*a.y+2*u*t*mid.y+t*t*b.y;
+  const distance=(pt.x-x)**2+(pt.y-y)**2;
+  if(distance<best){best=distance;target=a===active?b:a}
+ }
+ return target;
+}
+
+return {createMapLabels,placeQuestionCaption,relationHint,relationGroups,appendRelationSummary,relationTarget};
+})();
 modules['star-map.mjs']=(()=>{
 const {storyContent,mountNodeVisual}=modules['course-stories.mjs'];
+const {createMapLabels,placeQuestionCaption,relationTarget,relationHint,relationGroups,appendRelationSummary}=modules['star-labels.mjs'];
 const {makeTopics,logicRanks,captionLevel,maxTopicZoom,questionZoom,restTilt,projection,rotateCamera}=modules['star-geometry.mjs'];
 
 function mountStars(container,root,graph,questions,stories={},appendSources,studentFactory){
@@ -1339,6 +1465,7 @@ function mountStars(container,root,graph,questions,stories={},appendSources,stud
  const byId=id=>root.getElementById(id),host=byId('map'),popup=byId('dialog'),body=byId('body');
  const index=Object.fromEntries(graph.nodes.map(n=>[n.node_id,n]));
  const steps=graph.steps||[];
+ const mapNames=createMapLabels(graph.nodes,questions);
  const codes=[...new Set(graph.nodes.flatMap(n=>n.question_ids))].sort();
  const indicators=[...new Set(graph.nodes.flatMap(n=>n.indicator_ids))].sort();
  const tag=(name,value='',cls='')=>{const e=document.createElement(name);e.textContent=value;e.className=cls;return e};
@@ -1363,18 +1490,17 @@ function mountStars(container,root,graph,questions,stories={},appendSources,stud
  popup.onclick=e=>{if(e.target===popup){const r=popup.getBoundingClientRect();if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)popup.close()}};
 
  const nodeButton=id=>button(index[id].title+' ↗',()=>jump(id));
- const qButton=id=>button(id,()=>question(id));
+ const qButton=id=>button(mapNames.question(id),()=>question(id));
  function question(code){
   const nodes=graph.nodes.filter(n=>n.question_ids.includes(code));
-  openPanel(code,()=>{
-   if(questions[code])body.append(tag('p',questions[code]));
-   else body.append(tag('small','此视图仅提供题号和知识关联。'));
+  openPanel(mapNames.question(code),()=>{
+   if(questions[code]&&questions[code]!==mapNames.question(code))body.append(tag('p',questions[code]));
    body.append(tag('h3','关联知识点'));
    const row=tag('div','','row');row.append(...nodes.map(n=>nodeButton(n.node_id)));body.append(row);
    for(const step of steps.filter(s=>s.question_id===code)){
     const box=tag('div','','box');
-    box.append(tag('strong',step.step_id),tag('p',step.node_ids.map(id=>index[id].title).join(' · ')));
-    if(step.depends_on.length)box.append(tag('small','前置步骤 '+step.depends_on.join('、')));
+    box.append(tag('strong',mapNames.step(step.step_id)),tag('p',step.node_ids.map(id=>index[id].title).join(' · ')));
+    if(step.depends_on.length)box.append(tag('small','前置步骤 '+step.depends_on.map(mapNames.step).join('、')));
     body.append(box);
    }
   });
@@ -1386,7 +1512,7 @@ function mountStars(container,root,graph,questions,stories={},appendSources,stud
     const codes=new Set(nodes.map(n=>n.node_id));
     const parents=new Set(links.filter(l=>l.kind==='prerequisite'&&codes.has(l.b.id)&&!codes.has(l.a.id)).map(l=>l.a.id));
     const box=tag('div','','box'),row=tag('div','','row');
-    row.append(...nodes.map(n=>nodeButton(n.node_id)));box.append(tag('strong',key),row);
+    row.append(...nodes.map(n=>nodeButton(n.node_id)));box.append(tag('strong',mapNames.indicator(key)),row);
     if(parents.size){
      const before=tag('div','','row');
      before.append(tag('small','前置知识'),...[...parents].map(nodeButton));box.append(before);
@@ -1416,7 +1542,7 @@ function mountStars(container,root,graph,questions,stories={},appendSources,stud
    points.push(p);
    n.question_ids.forEach((code,j)=>{
     const r=.043+Math.sqrt(j)*.016+rand()*.024,a=j*2.4+i;
-    grains.push({id:id+'/'+code,code,title:code,parent:p,topic:t,color:t.color,
+    grains.push({id:id+'/'+code,code,title:mapNames.question(code),parent:p,topic:t,color:t.color,
      xy:[p.xy[0]+r*Math.cos(a),p.xy[1]+r*Math.sin(a),p.xy[2]+gauss()*.03]});
    });
    return p;
@@ -1444,6 +1570,8 @@ function mountStars(container,root,graph,questions,stories={},appendSources,stud
  let spinCursor=null;
  let W=0,H=0,canvasW=0,canvasH=0,rx=0,ry=0,cy=0,dpr=1,smallView=false;
  const ctx=$('sky').getContext('2d'),scene=$('scene');
+ const routes=[],routeHint=tag('span','','route-hint');
+ routeHint.hidden=true;scene.append(routeHint);
  const rgb=c=>[1,3,5].map(n=>parseInt(c.slice(n,n+2),16)).join(',');
  const rgba=(c,a)=>'rgba('+rgb(c)+','+a+')';
  function scaleCanvas(c){
@@ -1655,7 +1783,9 @@ function mountStars(container,root,graph,questions,stories={},appendSources,stud
     const normal=kind==='prerequisite',alpha=em?.84:highlight?.07:a.topic===b.topic?.32:.16;
     const c=normal?gradient(a,b,rgba(a.color,alpha),rgba(b.color,alpha)):rgba(kind==='related_to'?'#c696ff':'#ffab71',alpha*1.2);
     if(!normal)ctx.setLineDash([4,5]);
-    const mid=line(a,b,c,em?1.55:.72,a.topic===b.topic?.14:-.09);
+    const pointed=em&&selectedPoint&&hover===(a===selectedPoint?b:a);
+    const mid=line(a,b,c,pointed?2.5:em?1.55:.72,a.topic===b.topic?.14:-.09);
+    if(selectedPoint&&em&&phase>0)routes.push({a,b,mid,kind});
     if(!normal)ctx.setLineDash([]);
     if(em&&normal)arrow(mid,b,11,rgba(b.color,.95))
    }
@@ -1808,11 +1938,7 @@ function mountStars(container,root,graph,questions,stories={},appendSources,stud
   if(showQuestions&&$('satellites').checked){
    for(const q of grains){
     if(!inFrame(q,-4)||(selectedPoint&&q.parent!==selectedPoint&&q!==hover))continue;
-    const dx=q.x<q.parent.x?-27:27,dy=q.y<q.parent.y?-14:14;
-    for(const [x,y] of [[0,dy],[dx,0],[0,-dy],[-dx,0]]){
-     if(place(q,'grain',x,y,41,19))break
-    }
-    if(q===hover&&!visible.has(q))place(q,'grain',0,dy,41,19,true)
+    placeQuestionCaption(q,place,q===hover)
    }
   }
  }
@@ -1882,6 +2008,7 @@ function mountStars(container,root,graph,questions,stories={},appendSources,stud
   fx.globalAlpha=1
  }
  function render(){
+  routes.length=0;routeHint.hidden=true;
   background();
   visible.clear();glints.length=0;moving.length=0;
   ctx.clearRect(0,0,canvasW,canvasH);
@@ -2036,7 +2163,12 @@ function mountStars(container,root,graph,questions,stories={},appendSources,stud
   const pt=local(e);
   pointers.set(e.pointerId,pt);
   const pan=e.button===2||e.shiftKey||mode==='logic';
-  press={...pt,target:e.button===0?pick(pt,e.target):null,pan,drag:pointers.size>1};
+  routeHint.hidden=true;
+  let target=e.button===0?pick(pt,e.target):null;
+  if(!target&&!pan&&mode==='sky'){
+   target=relationTarget(routes,active,pt,e.pointerType==='touch'?12:7)||course;
+  }
+  press={...pt,target,pan,drag:pointers.size>1};
   scene.setPointerCapture(e.pointerId);
  });
  scene.addEventListener('pointermove',e=>{
@@ -2045,7 +2177,16 @@ function mountStars(container,root,graph,questions,stories={},appendSources,stud
    if(e.pointerType!=='mouse'||pointers.size)return;
    if(spin){spinCursor=pt;return}
    const p=pick(pt,e.target);
-   scene.style.cursor=p?'pointer':'grab';highlight(p);return
+   const peer=!p&&mode==='sky'&&relationTarget(routes,active,pt);
+   scene.style.cursor=p||peer?'pointer':'grab';
+   highlight(p||peer||null);
+   routeHint.hidden=!peer||!!flight;
+   if(!routeHint.hidden){
+    routeHint.textContent=relationHint(active,peer,routes);
+    routeHint.style.left=clamp(pt.x,116,W-116)+'px';
+    routeHint.style.top=(pt.y<56?pt.y+24:pt.y-45)+'px';
+   }
+   return
   }
   if(!press)return;
   if(!press.drag&&Math.hypot(press.x-pt.x,press.y-pt.y)<5)return;
@@ -2065,7 +2206,9 @@ function mountStars(container,root,graph,questions,stories={},appendSources,stud
   pointers.delete(e.pointerId);
   if(pointers.size)return;
   scene.classList.remove('dragging');
-  const hit=press&&!press.drag&&e.type==='pointerup'&&e.button===0&&press.target;
+  const pt=local(e);
+  const hit=press&&!press.drag&&e.type==='pointerup'&&e.button===0&&
+   Math.hypot(pt.x-press.x,pt.y-press.y)<5&&press.target;
   press=null;
   if(hit)selectObject(hit)
  }
@@ -2074,6 +2217,7 @@ function mountStars(container,root,graph,questions,stories={},appendSources,stud
  scene.addEventListener('lostpointercapture',release);
  scene.oncontextmenu=e=>e.preventDefault();
  scene.onpointerleave=()=>{
+  routeHint.hidden=true;
   spinCursor=null;
   if(spin)hover=null;
   else if(!pointers.size)highlight(null)
@@ -2132,7 +2276,7 @@ function mountStars(container,root,graph,questions,stories={},appendSources,stud
    [['drag','拖动平移'],['mouse','滚轮缩放'],['pointer','点击查看']];
   $('tips').innerHTML=mode==='list'?'':tips.map(([i,s])=>'<span>'+icon(i)+s+'</span>').join('');
   scene.setAttribute('aria-label',mode==='logic'?'拖动平移逻辑图，滚轮缩放，数字 0 复位':
-   '左键拖动旋转星图，右键拖动平移，滚轮缩放，方向键旋转，按住 Shift 加方向键平移，数字 0 复位');
+   '单击空白处返回总览，悬停高亮连线查看知识关系，点击切换知识点。左键拖动旋转星图，右键拖动平移，滚轮缩放，方向键旋转，按住 Shift 加方向键平移，数字 0 复位');
   reader.hidden=!active;
   student?.update(mode,focus,active);
  }
@@ -2174,13 +2318,14 @@ function mountStars(container,root,graph,questions,stories={},appendSources,stud
   $('previous').innerHTML=icon('return')+(trail.length?'返回 '+trail.at(-1).point.title:mode==='sky'?t.title:'返回'+(mode==='list'?'列表':'逻辑图'));
   $('previous').onclick=()=>!trail.length&&mode==='sky'?navigate('sky',t):previous();
   $('name').textContent=p.title;
-  const related=incident(p.id);
+  const related=incident(p.id),groups=relationGroups(p,related);
   const tabs=['讲解','知识联系 '+related.length,'关联题目 '+n.question_ids.length];
   $('tabs').replaceChildren(...tabs.map((s,i)=>button(s,()=>paint(i))));
   function paint(i){
    clearLesson();
    [...$('tabs').children].forEach((b,j)=>b.setAttribute('aria-pressed',i===j));
    if(i===0){
+    appendRelationSummary(lesson,groups,p,{tag,button,jump});
     lesson.append(tag('p',c.question,'lead'));
     if(c.walk)walkthrough(lesson,c);
     else disposeLesson=mountNodeVisual(lesson,p.id,tag,svgEl);
@@ -2194,20 +2339,16 @@ function mountStars(container,root,graph,questions,stories={},appendSources,stud
     const src=tag('div','','source'),row=tag('div','','row');
     if(c.example)lesson.append(tag('p',c.example,'hint'));
     for(const [id] of c.next||[]){
-     if(index[id])lesson.append(button(index[id].title+' ↗',()=>jump(id),'story-link'));
+     if(index[id]&&!related.some(l=>other(l,p.id).id===id)){
+      lesson.append(button(index[id].title+' ↗',()=>jump(id),'story-link'));
+     }
     }
     appendSources(src,n,tag);
-    for(const id of n.indicator_ids)row.append(button(id+' · 指标关系',()=>prereqs(id)));
-    src.append(tag('small',p.id+'　'+n.source_locator),row);lesson.append(src)
+    for(const id of n.indicator_ids)row.append(button(mapNames.indicator(id)+' · 指标关系',()=>prereqs(id)));
+    src.append(tag('small',mapNames.source(n.source_locator)),row);lesson.append(src)
    }else if(i===1){
-    const groups={'前置知识':[],'后续应用':[],'易混知识':[],'相关方法':[]};
-    for(const l of related){
-     const k=l.kind==='prerequisite'?l.a===p?'后续应用':'前置知识':l.kind==='related_to'?'相关方法':'易混知识';
-     groups[k].push(l);
-    }
     lesson.append(tag('small','按参考解法整理，具体关系待教师复核。'));
-    for(const [title,items] of Object.entries(groups)){
-     if(!items.length)continue;
+    for(const {title,items} of groups){
      lesson.append(tag('h3',title));
      for(const l of items){
       const k=other(l,p.id),box=tag('div','','relation'),row=tag('div','','row');
@@ -2220,10 +2361,10 @@ function mountStars(container,root,graph,questions,stories={},appendSources,stud
    }else{
     if(!n.question_ids.length)lesson.append(tag('small','本知识点暂无关联题目。'));
     for(const code of n.question_ids){
-     const b=button(code,()=>question(code),'qrow');
-     const parts=n.step_ids.filter(x=>x.startsWith(code));
+     const b=button(mapNames.question(code),()=>question(code),'qrow');
+     const parts=n.step_ids.filter(x=>x.startsWith(code)).map(mapNames.step);
      if(parts.length)b.append(tag('span',parts.join(' · ')));
-     if(questions[code])b.append(tag('p',questions[code]));
+     if(questions[code]&&questions[code]!==mapNames.question(code))b.append(tag('p',questions[code]));
      lesson.append(b)
     }
    }
@@ -2239,7 +2380,7 @@ function mountStars(container,root,graph,questions,stories={},appendSources,stud
    for(const p of t.nodes){
     const n=index[p.id],b=button('',()=>selectObject(p));
     if(student)b.dataset.star=p.id;
-    b.append(tag('b',p.title),tag('span',n.summary),tag('small',n.source_locator));
+    b.append(tag('b',p.title),tag('span',n.summary),tag('small',mapNames.source(n.source_locator)));
     b.insertAdjacentHTML('beforeend',icon('next'));section.append(b)
    }
    $('catalog').append(section)
@@ -2262,21 +2403,24 @@ function mountStars(container,root,graph,questions,stories={},appendSources,stud
   if(!key){
    matches.append(tag('small','按主题浏览'));
    for(const t of topics)add(t.symbol,t.title,()=>navigate('sky',t),t.color);
-   matches.append(tag('small','可输入知识点名称、题号或指标编号'));
+   matches.append(tag('small','试试「去括号」「移项求解集」或「有理数加减」'));
    return
   }
-  for(const t of topics)if(match([t.title,t.id]))add(t.id,t.title,()=>navigate('sky',t),t.color);
-  for(const s of steps)if(match([s.step_id])&&key.includes('P'))add(s.step_id,'评分点关联',()=>question(s.question_id));
-  const qs=codes.filter(id=>match([id,questions[id]]));
-  const addQuestion=id=>add(id,questions[id]||'查看关联知识点',()=>question(id));
+  for(const t of topics)if(match([t.title,t.id]))add('主题',t.title,()=>navigate('sky',t),t.color);
+  for(const s of steps)if(match([s.step_id])&&key.includes('P'))add('步骤',mapNames.question(s.question_id)+' · '+mapNames.step(s.step_id),()=>question(s.question_id));
+  const qs=codes.filter(id=>match([id,mapNames.question(id),questions[id]]));
+  const addQuestion=id=>{
+   const title=mapNames.question(id),text=questions[id];
+   add('练习',text&&text!==title?title+' · '+text:title,()=>question(id));
+  };
   if(qs.includes(key))qs.forEach(addQuestion);
   for(const p of points){
    const n=index[p.id];
-   if(match([p.title,p.id,n.summary,n.source_locator,p.topic.title,...n.question_ids,...n.indicator_ids,...n.step_ids,storyContent[p.id]?.question]))add(p.id,p.title,()=>selectObject(p),p.color)
+   if(match([p.title,p.id,n.summary,n.source_locator,p.topic.title,...n.question_ids,...n.indicator_ids,...n.step_ids,storyContent[p.id]?.question]))add('知识点',p.title,()=>selectObject(p),p.color)
   }
-  for(const id of indicators)if(match([id]))add(id,'查看关联知识点',()=>prereqs(id));
+  for(const id of indicators)if(match([id,mapNames.indicator(id)]))add('指标',mapNames.indicator(id),()=>prereqs(id));
   if(!qs.includes(key))qs.forEach(addQuestion);
-  if(!matches.childElementCount)matches.append(tag('small','没有找到匹配项，试试知识点名称或题号。'));
+  if(!matches.childElementCount)matches.append(tag('small','没有找到匹配项，试试知识点名称或题目简称。'));
   matches.scrollTop=0
  }
  query.oninput=query.onfocus=search;
@@ -2298,8 +2442,8 @@ function mountStars(container,root,graph,questions,stories={},appendSources,stud
  function help(){
   openPanel('探索数学知识星图',()=>{
    for(const [title,text] of [
-    ['从星团到题目','缩远可看到「七年级数学」，逐步放大可依次看到主题、知识点和题号。点击主题查看知识点，点击知识点阅读讲解，点击旁边的小星点打开关联题目。同一道题可以出现在多个知识点旁。'],
-    ['移动视角','星图中按住左键拖动旋转，右键拖动平移，滚轮缩放。放大后仍可绕选中的主题或知识点旋转。触屏上单指旋转，双指平移或缩放。方向键旋转，按住 Shift 配合拖动或方向键可平移。逻辑图中直接拖动即可平移。按 / 搜索，按 0 复位，按 Esc 返回。'],
+    ['从星团到题目','缩远可看到「七年级数学」，逐步放大可依次看到主题、知识点和题目简称。点击主题查看知识点，点击知识点阅读讲解，点击旁边的小星点打开关联题目。同一道题可以出现在多个知识点旁。'],
+    ['移动视角','单击空白星空回到总览。选中知识点后，悬停高亮连线可查看知识关系，点击可切换到另一端的知识点。按住左键拖动旋转，右键拖动平移，滚轮缩放。放大后仍可绕选中的主题或知识点旋转。触屏上单指旋转，双指平移或缩放。方向键旋转，按住 Shift 配合拖动或方向键可平移。逻辑图中直接拖动即可平移。按 / 搜索，按 0 复位，按 Esc 返回。'],
     ['读懂关系','全览时，淡色细线连接课程中心、各个主题和各自的知识点。将鼠标悬停在星点上可查看知识点名称。点击主题或知识点后，可查看知识之间的联系和关联题目。逻辑图里箭头从前置知识指向后续应用，橙色虚线表示易混，紫色虚线表示相关。'],
     ['课程范围',topics.length+' 个主题，'+points.length+' 个知识点，'+links.length+' 条关系。教学关系待教师复核。']
    ])body.append(tag('h3',title),tag('p',text));
@@ -2463,7 +2607,7 @@ function bindMap(container,root,kb,openKnowledge,profile,training){
   const question_ids=n.question_ids||[...new Set(mapped)];
   for(const id of mapped){
    const item=materialById.get(id);
-   if(item)questions[id]=item.title||item.name||id;
+   if(item)questions[id]=String(item.title||item.name||'').replace(/^[A-Z]+-?\d+[\s·、：:.-]*/i,'').trim();
   }
   return {...n,indicator_ids:ids,question_ids,step_ids:n.step_ids||[]};
  });
@@ -2535,5 +2679,5 @@ return {mountMap};
 })();
 const course=modules['star-curriculum.mjs'].finalsCourse();
 course.materials=[...new Set(course.curriculum_graph.nodes.map(n=>n.textbook))].map(id=>({material_id:id,document_url:'./教材/'+id+'_相关资料切片.pdf'}));
-modules['knowledge-map.js'].mountMap(document.getElementById('atlas'),course,null,null,null,":host{position:relative;display:block;min-width:0;height:100%;background:#060b19;border-radius:14px;overflow:hidden}\n:host(:fullscreen){border-radius:0}\n.atlas{position:absolute;inset:0;container:atlas / size}\n.shell{color-scheme:dark;--line:rgba(173,200,255,.15);--ink:#eff5ff;--soft:#a0b1cc;--ice:#8bcaff;--header:68px;--gutter:clamp(18px,2.3vw,40px);--surface:#101d31}\n*{box-sizing:border-box}\n[hidden]{display:none!important}\n.shell{margin:0;background:#040817;color:var(--ink);font:14px/1.65 \"Segoe UI\",\"PingFang SC\",\"Microsoft YaHei\",sans-serif;height:100%;overflow:hidden}\nbutton,input,select{font:inherit;color:inherit;outline:none}\nbutton,a{touch-action:manipulation;-webkit-tap-highlight-color:transparent}\nbutton{background:none;cursor:pointer;padding:0;border:0;display:inline-flex;gap:7px;align-items:center;justify-content:center;border-radius:8px;transition:color .18s,background-color .18s,border-color .18s}\nbutton:disabled{opacity:.35;cursor:default}\nbutton:hover:enabled{color:white;background-color:#a7c5ff16}\nbutton:focus-visible,a:focus-visible,summary:focus-visible,select:focus-visible{outline:2px solid #89ccff;outline-offset:1px}\na{color:var(--ice);text-decoration:none}\na:hover{color:white}\n.defs{position:absolute;width:0;height:0}\n.ic{width:18px;height:18px;display:block;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round;flex:none}\n.icon{width:34px;height:34px;flex-shrink:0}\n.divider{width:1px;height:18px;background:#b4caff33;margin:0 8px;display:inline-block}\nh1,h2,h3,p{margin:0}\nh1{font-size:16px;font-weight:550;letter-spacing:.06em;color:#d9e4f7}\nh2{font-size:21px;line-height:1.5}\nh3{font-size:16px}\nheader,nav,#finder label,.toolbar,.modes,#utilities,.hud,#zoom,#legend,.top,.line,.row,#tabs,.visual-controls,.walk footer{display:flex;align-items:center}\nheader{height:var(--header);padding:0 var(--gutter);gap:10px;position:relative;z-index:5;background:#070d1c;border-bottom:1px solid #809fd122;white-space:nowrap}\n#brand{font:650 22px/1.2 \"Segoe UI\",sans-serif;letter-spacing:-.7px;gap:9px}\n#brand:hover{background:none}\n#brand svg{width:36px;height:36px}\nnav{margin-left:auto;color:#c8d4e8;gap:6px}\nnav button{height:36px;padding:0 10px}\nnav .ic{width:19px;height:19px}\n#finder{position:absolute;left:50%;transform:translateX(-50%);width:min(29cqw,440px)}\n#finder label{background:#eef5ff0a;border:1px solid var(--line);border-radius:22px;padding:0 12px 0 15px;height:37px;gap:10px;color:#8293b0}\n#finder label:focus-within{border-color:#80bfff88;box-shadow:0 0 0 3px #88bcff0e}\n#query{width:100%;background:none;border:none;min-width:0;color:var(--ink);font-size:13px;padding:0}\n#query::placeholder,input::placeholder{color:#8d9db9}\nkbd{font:13px/18px Consolas,monospace;color:#a5b5cf;border:1px solid #becfff33;padding:0 5px;border-radius:5px;background:#aec5ff08}\n.glass{background:rgba(13,22,42,.82);border:1px solid var(--line);border-radius:12px;box-shadow:0 5px 18px #01051029;backdrop-filter:blur(20px);color:#c2d1ea}\n#matches{position:absolute;top:calc(100% + 10px);width:max(100%,394px);left:50%;transform:translateX(-50%);max-height:min(64vh,520px);overflow:auto;padding:8px;box-shadow:0 12px 55px #0008;background:#0d162bf7}\n#matches button{display:flex;justify-content:flex-start;width:100%;padding:9px 10px;text-align:left;line-height:1.5;gap:12px}\n#matches button b{min-width:54px;flex:none;font-size:12px;color:var(--c,var(--ice));font-weight:500}\n#matches button span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}\n#matches small{display:block;padding:8px 10px;white-space:normal}\n#matches button:focus{background-color:#94baff22}\nmain{height:calc(100% - var(--header));display:flex;position:relative;overflow:clip}\n#map{flex:1;min-width:0;position:relative;isolation:isolate;container-type:inline-size}\n#space,#scene,#sky,#labels{position:absolute;inset:0;width:100%;height:100%}\n/* Keep the drawing surface stable while the reader slides over its edge. */\n#space,#scene{width:var(--scene-width,100%);height:var(--scene-height,100%)}\n#scene{touch-action:none;cursor:grab;outline:none;user-select:none}\n#scene.dragging,#scene.dragging *{cursor:grabbing}\n#scene:focus-visible{box-shadow:inset 0 0 0 1px #74baff80}\n#labels{pointer-events:none}\n#labels button{pointer-events:auto;position:absolute;left:0;top:0;white-space:nowrap;line-height:1.2;will-change:transform}\n#labels .sun{font-size:clamp(17px,1.6vw,22px);font-weight:600;letter-spacing:.08em;color:#fff3d6;text-shadow:0 1px 5px #040818,0 0 18px #ffd69150}\n#labels .point,#labels .grain{padding:0 4px;color:#deebff;font-weight:450;text-shadow:0 1px 4px #000,0 0 6px #030819,0 0 12px #030819,0 0 18px #040919}\n#labels .point{font-size:clamp(13px,1.05vw,16px)}\n#labels .grain{font:12px/1.6 Consolas,monospace;color:var(--c)}\n#labels .expanded{font-size:clamp(15px,1.2vw,18px);font-weight:500}\n#labels .constellation{font-size:12px;letter-spacing:.045em;color:color-mix(in srgb,var(--c) 80%,#91a2c0);text-shadow:0 1px 6px #020612,0 0 9px #020612}\n#labels .hub{padding:7px 13px;gap:8px;border:1px solid color-mix(in srgb,var(--c) 45%,transparent);color:#f6f9ff;background:linear-gradient(110deg,color-mix(in srgb,var(--c) 14%,#060d1eed),#080f22e8);box-shadow:0 0 18px color-mix(in srgb,var(--c) 13%,transparent),inset 0 0 12px color-mix(in srgb,var(--c) 5%,transparent);font-size:clamp(15px,1.22vw,20px);font-weight:600;letter-spacing:.045em;border-radius:10px}\n#labels .hub b{font:italic 600 1.21em/1.1 Georgia,serif;color:var(--c);text-shadow:0 0 14px var(--c)}\n#labels .bright,#labels .hub:hover{color:white;border-color:var(--c);background-color:#091229;box-shadow:0 0 16px color-mix(in srgb,var(--c) 20%,transparent)}\n#labels .point.bright{font-size:15px;padding:6px 10px;border:1px solid var(--c)}\n#labels .logic-node{font-size:13px;white-space:normal;line-height:1.5;padding:5px 7px;min-height:38px;border:1px solid color-mix(in srgb,var(--c) 42%,transparent);background:color-mix(in srgb,var(--c) 9%,#070f22)}\n#labels .logic-node.bright{color:var(--c);border-color:currentColor}\n#labels .logic-node:before,.dot{content:\"\";display:inline-block;width:7px;height:7px;flex:none;border-radius:50%;background:var(--c);box-shadow:0 0 10px var(--c)}\n.toolbar,.hud{position:absolute;left:var(--gutter);right:var(--gutter);justify-content:space-between;pointer-events:none}\n.toolbar{top:20px;align-items:flex-start}\n.toolbar>*,.hud>#zoom{pointer-events:auto}\n.modes{padding:4px;gap:2px}\n.modes button{height:32px;font-size:13px;padding:0 15px;color:#abbad5}\n.modes button[aria-pressed=true]{background:#23375b;color:#c0deff;box-shadow:inset 0 0 0 1px #80bcff38}\n.modes [aria-pressed=true] .ic{color:#8bcaff}\n#utilities{gap:10px;position:relative}\n#utilities>button,#up{height:38px;font-size:13px;padding:0 13px}\n#spin .ic{height:15px;width:15px}\n#spin[aria-pressed=true],#layers[aria-expanded=true]{border-color:#75baff99;color:#9ed2ff}\n#options{position:absolute;top:49px;right:0;padding:8px 15px;width:210px;max-height:calc(100dvh - var(--header) - 140px);overflow:auto;background:#0d162bf5}\n#options label{display:flex;align-items:center;justify-content:space-between;cursor:pointer;padding:8px 0;font-size:13px}\n#options input[type=checkbox]{appearance:none;width:29px;height:17px;background:#394767;border-radius:10px;margin:0;cursor:pointer}\n#options input[type=checkbox]:before{content:\"\";display:block;width:11px;height:11px;border-radius:50%;background:white;margin:3px;transition:transform .2s}\n#options input[type=range]{margin:0;width:105px;accent-color:#97bffd;cursor:pointer}\n.exposure{margin-top:5px;padding:7px 0;border-top:1px solid var(--line);text-align:right}\n#defaultLight{font-size:12px;color:var(--ice);padding:2px 5px}\n#options input:checked{background:#588ce8}\n#options input:checked:before{transform:translateX(12px)}\n#options input:focus-visible{outline:2px solid var(--ice);outline-offset:3px}\n#up{position:absolute;top:74px;left:var(--gutter);max-width:85%;height:32px;border-radius:9px}\n#legend{gap:16px;padding-top:9px;font-size:13px;color:#b6cbef}\n#legend span:nth-child(2){color:#ffac82}\n#legend span:last-child{color:#c7a3ff}\n.hud{bottom:20px;font-size:13px;color:var(--soft);height:40px}\n#counts,#tips,#tips span{display:flex;align-items:center;gap:7px;white-space:nowrap}\n#counts b{font-weight:600;color:#d4e3fa;font-variant-numeric:tabular-nums}\n#counts i{width:3px;height:3px;background:#516586;border-radius:50%;margin:0 4px}\n#tips{position:absolute;left:50%;transform:translateX(-50%);gap:20px;color:#93a5c2;font-size:12px}\n#tips .ic{width:15px;height:15px}\n#zoom{padding:3px}\n#percent{width:51px;height:32px;font-size:13px;font-weight:500;font-variant-numeric:tabular-nums}\n#zoom .divider{margin:0 5px}\n#catalog{position:absolute;inset:80px 0 76px;overflow:auto;padding:0 var(--gutter)}\n#catalog section{margin:0 auto 28px;max-width:1260px}\n#catalog h3{color:var(--c);margin:8px 0 12px;display:flex;align-items:center;gap:10px}\n#catalog button{background:#0c162bb0;border-top:1px solid var(--line);border-radius:0;display:grid;grid-template-columns:1.15fr 2.5fr 1.4fr 24px;gap:24px;padding:16px;width:100%;text-align:left;justify-items:start;font-size:14px}\n#catalog button:hover{background:#172541}\n#catalog button span{color:#becbe2}\n#catalog button b{font-weight:550}\nsmall,.caption{font-size:12px;color:var(--soft)}\n#detail{position:relative;width:min(var(--kf-panel-width,clamp(384px,30%,490px)),calc(100% - 240px));display:flex;flex-direction:column;background:linear-gradient(160deg,color-mix(in srgb,var(--c) 6%,#091225),#080f20 50%);border-left:1px solid var(--line);position:relative;z-index:2;box-shadow:-20px 0 80px #01051566}\n.pad{padding:16px 22px 0;border-bottom:1px solid var(--line)}\n.line{justify-content:space-between;gap:10px}\n#previous{font-size:13px;color:var(--c)}\n#name{font-size:23px;margin:10px 0 14px}\n#tabs{gap:22px}\n#tabs button{padding:6px 0 10px;color:var(--soft);border-radius:0;border-bottom:2px solid transparent}\n#tabs button[aria-pressed=true]{border-color:currentColor;color:var(--c)}\n#lesson{padding:20px 22px 32px;min-height:0;overflow:auto}\n#lesson h3{font-size:15px;margin:18px 0 4px}\n#lesson p{font-size:14px;line-height:1.85;color:#c6d4ea}\n#lesson .lead{font-size:16px;color:#f6f9ff}\n.walk,.node-visual,.story-lab,.box{margin:14px 0;padding:15px;background:#11203a;border-radius:13px;border:1px solid var(--line)}\n#lesson section h3{margin:0 0 5px}\n#lesson svg:not(.ic){width:100%;display:block}\n#lesson input[type=range]{width:100%;accent-color:var(--c)}\n#lesson .walk{text-align:center;padding:20px 12px 10px}\n.walk strong{display:block;font:600 19px/1.7 \"Cambria Math\",\"Segoe UI\",sans-serif;color:var(--c);margin-bottom:12px}\n.visual-controls,.walk footer{justify-content:space-between;font-size:12px;margin-top:12px;color:#a6bfdc;gap:3px}\n#lesson .row{margin-top:10px}\n#lesson .relation{padding:12px 0;border-bottom:1px solid var(--line)}\n#lesson .relation button:first-child,#lesson .qrow{justify-content:flex-start;text-align:left;gap:9px;color:var(--c)}\n#lesson .qrow{padding:14px 0;border-radius:0;display:block;color:var(--ice);width:100%;border-bottom:1px solid var(--line)}\n#lesson .qrow span{color:var(--soft);font-size:12px;margin-left:12px}\n#lesson .qrow p{margin-top:5px}\n#lesson .source{margin-top:20px;padding-top:14px;border-top:1px solid var(--line)}\n#lesson summary{margin:12px 0 5px}\n#lesson .hint{margin-top:12px}\ndialog{width:min(810px,94vw);border-radius:18px;max-height:87dvh;border:1px solid #a4caff38;padding:0;background:#0b1427;color:var(--ink);box-shadow:0 22px 100px #0008}\ndialog::backdrop{background:#010511ac;backdrop-filter:blur(7px)}\n.top{position:sticky;top:0;background:#101a30f7;z-index:2;border-bottom:1px solid var(--line);padding:13px 22px;gap:12px}\n.top h2{flex:1;font-size:19px}\n#back{color:var(--ice);padding:3px 8px}\n#body{padding:14px 23px 22px}\n#body p{margin:7px 0;white-space:pre-wrap;color:#c9d5ed;line-height:1.8}\n#body .caption{color:var(--soft)}\n.row{flex-wrap:wrap;gap:7px;margin:7px 0}\n.row button,.row a,.box button,.walk button,.visual-controls button{font-size:13px;padding:5px 9px;color:#b7d9ff;background:#a3c9ff0d;border:1px solid #a3c9ff2b;border-radius:8px}\n.row button.accent{background:#274c80;color:white}\n.box small{display:block}\n#body input,#body select{background:#0b1529;border:1px solid #a3c9ff45;padding:9px 10px;border-radius:9px;max-width:100%}\n#body input{flex:1;min-width:150px}\n#body input:focus{border-color:var(--ice)}\nsummary{color:var(--ice);cursor:pointer}\n.step{padding:12px 0;border-top:1px solid var(--line)}\n.step.target{background:#7bbcff14;border-left:2px solid var(--ice);padding-left:12px;scroll-margin:80px}\n.step strong{margin-left:8px}\n.pill{font:600 13px/1.8 Consolas,monospace;color:var(--ice)}\n.hint{padding:12px;background:#86bbff10;border-left:2px solid var(--ice);border-radius:0 8px 8px 0}\n*{scrollbar-color:#35435f transparent;scrollbar-width:thin}\n@container (max-width:880px){\n #tips{display:none}\n #labels .hub{font-size:14px;padding:7px 9px;gap:5px}\n #catalog button{grid-template-columns:1fr 2fr 20px;gap:12px}\n #catalog small{display:none}\n}\n@container (max-width:620px){\n .modes button{padding:0 11px}\n #utilities>button{width:38px;padding:0}\n #utilities button span,#legend,#labels .hub b{display:none}\n #counts{font-size:12px;gap:4px}\n #counts i{margin:0 1px}\n #labels .hub{font-size:13px;letter-spacing:0;padding:7px 8px}\n #labels .point{font-size:12px}\n #labels .expanded{font-size:13px}\n #catalog button{display:flex;align-items:start;flex-direction:column;padding:11px;gap:4px}\n #catalog .ic{display:none}\n #catalog small{display:block}\n #zoom .icon{width:30px}\n #percent{width:40px}\n #zoom .divider{margin:0 2px}\n .toolbar{top:12px}\n #up{top:63px}\n .hud{bottom:max(12px,env(safe-area-inset-bottom))}\n}\n@container (max-width:385px){\n .modes .ic,#counts .edges{display:none}\n}\n@container atlas (max-width:990px){\n .shell{--header:60px;--gutter:16px}\n nav button span,header h1,#brand+.divider{display:none}\n nav button{width:32px;padding:0}\n #finder{width:37cqw}\n}\n@container atlas (max-width:785px){\n #detail{position:absolute;bottom:0;width:100%;height:56%;border:1px solid var(--line);border-radius:20px 20px 0 0}\n main:has(#detail:not([hidden])) #map{height:44%}\n main:has(#detail:not([hidden])) .hud,main:has(#detail:not([hidden])) #up,main:has(#detail:not([hidden])) .toolbar{display:none}\n .pad{padding:8px 17px 0}\n #name{margin:1px 0 5px;font-size:19px}\n #lesson{padding:12px 17px 28px}\n #tabs button{padding:4px 0 6px}\n}\n@container atlas (max-width:660px){\n .shell{--header:56px;--gutter:12px}\n #brand{font-size:17px;gap:5px}\n #brand svg{width:29px;height:29px}\n header{gap:4px}\n nav{gap:2px}\n nav .divider,#finder kbd{display:none}\n #finder{position:static;transform:none;margin-left:auto;width:auto}\n #finder label{padding:0;justify-content:center;color:#c8d4e8;width:32px;height:34px;background:none;border:0;position:relative}\n #query{position:absolute;inset:0;opacity:0;cursor:pointer}\n #finder:focus-within{position:absolute;inset:0;width:100%;background:#080f20;z-index:3;padding:9px 12px}\n #finder:focus-within label{width:100%;background:#ffffff0a;border:1px solid var(--line);padding:0 12px}\n #finder:focus-within #query{position:static;opacity:1;cursor:text;font-size:16px}\n #matches{width:95cqw;top:100%}\n nav{margin:0}\n .top,#body{padding:12px}\n .box{padding:12px}\n .top h2{font-size:16px}\n}\n@container atlas (max-height:520px){\n .shell{--header:48px}\n .toolbar{top:6px}\n .hud{bottom:5px}\n #up{top:53px}\n}\n@keyframes reveal-side{from{transform:translateX(100%);opacity:0}to{transform:none;opacity:1}}\n@keyframes reveal-bottom{from{transform:translateY(100%);opacity:0}to{transform:none;opacity:1}}\n@keyframes reveal-name{from{opacity:0}}\n@media(prefers-reduced-motion:no-preference){\n #map[data-view=sky] #labels button{animation:reveal-name .18s ease-out}\n #map[data-view=sky]+#detail:not([hidden]){animation:reveal-side .48s .22s cubic-bezier(.22,.64,.3,1) backwards}\n @container atlas (max-width:785px){\n  #map[data-view=sky]+#detail:not([hidden]){animation-name:reveal-bottom}\n }\n}\n@media(prefers-reduced-motion:reduce){:host(:not(.force-motion)) *{transition:none!important}}\n.chart-fill-mastered{fill:var(--status-fill-mastered,#d78b51)}.chart-fill-sparse-good{fill:var(--status-fill-sparse-good,#edb985)}.chart-fill-sparse-poor{fill:var(--status-fill-sparse-poor,#81b9a5)}.chart-fill-weak{fill:var(--status-fill-weak,#238778)}.chart-fill-mixed{fill:var(--status-fill-mixed,#a28bc7)}.chart-fill-insufficient-evidence{fill:var(--status-fill-insufficient-evidence,#c9d4dc)}.chart-fill-unobserved{fill:var(--status-fill-unobserved,#9fb2c0)}.chart-fill-not-applicable{fill:var(--status-fill-not-applicable,#e9edf0)}\n.chart-swatch-mastered{background:var(--status-fill-mastered,#d78b51)}.chart-swatch-sparse-good{background:var(--status-fill-sparse-good,#edb985)}.chart-swatch-sparse-poor{background:var(--status-fill-sparse-poor,#81b9a5)}.chart-swatch-weak{background:var(--status-fill-weak,#238778)}.chart-swatch-mixed{background:var(--status-fill-mixed,#a28bc7)}.chart-swatch-insufficient-evidence{background:var(--status-fill-insufficient-evidence,#c9d4dc)}.chart-swatch-unobserved{background:var(--status-fill-unobserved,#9fb2c0)}.chart-swatch-not-applicable{background:var(--status-fill-not-applicable,#e9edf0)}\n:host([data-interactive-map]) #brand+:is(.divider),:host([data-interactive-map]) h1{display:none}\n#personal{position:absolute;top:69px;right:var(--gutter);display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:6px 10px;font-size:12px;pointer-events:none}\n#personal span{display:flex;align-items:center;gap:5px}\n#personal i{width:9px;height:9px;border-radius:50%}\n.explorer.compact-legend .personal-legend{max-width:170px;gap:4px 9px;font-size:11px}\n#detail .panel-resizer{z-index:3}\n#tabs{gap:clamp(8px,1.25vw,22px)}\n#tabs button{white-space:nowrap}\n#lesson .row{flex-wrap:wrap}\n#lesson .source a{color:var(--ice)}\n#lesson .source p{margin-block:6px}\n#lesson .story-link{display:block;color:var(--ice);padding:5px 0;text-align:left}\n#lesson .visual-caption{min-height:3.7em}\n#lesson svg [fill=\"#23836d\"],#lesson svg [fill=\"#16836e\"]{fill:#65ebbd}\n#lesson svg [fill=\"#517ead\"]{fill:#8dc3ff}\n#lesson svg [fill=\"#bb783b\"]{fill:#ffc082}\n@container atlas (max-width:785px){#detail .panel-resizer{display:none}}\n@container (max-width:490px){#personal{top:auto;bottom:64px;right:10px}}\n\n/* =====================================================================\n   可拖拽面板把手 —— 「讲解」面板与「学生差异」抽屉共用\n   ---------------------------------------------------------------------\n   两个面板的宽度逻辑在 panel-resize.mjs 里；这里只负责外观：\n   左边缘 8px 的透明抓取条，悬停 / 拖动 / 键盘聚焦时显示薄荷色竖线。\n   本文件同时被主文档与知识地图的 shadow root 引用，所以只用自定义属性\n   取色（--panel-accent 在 theme.css 的调色板里定义，浅色与深色各一支）。\n   ===================================================================== */\n\n.panel-resizer {\n  position: absolute;\n  left: 0;\n  top: 0;\n  bottom: 0;\n  width: 8px;\n  z-index: 6;\n  padding: 0;\n  border: 0;\n  border-radius: 8px;\n  background: transparent;\n  cursor: col-resize;\n  touch-action: none;\n}\n\n.panel-resizer::before {\n  content: \"\";\n  position: absolute;\n  left: 3px;\n  top: 10px;\n  bottom: 10px;\n  width: 2px;\n  border-radius: 2px;\n  background: transparent;\n  transition: background .16s ease, box-shadow .16s ease;\n}\n\n.panel-resizer:hover::before,\n.panel-resizer:focus-visible::before,\n.panel-resizer.is-dragging::before {\n  background: var(--panel-accent, #3fa98d);\n  box-shadow: 0 0 0 3px color-mix(in srgb, var(--panel-accent, #3fa98d) 26%, transparent);\n}\n\n.panel-resizer:focus-visible {\n  outline: 2px solid var(--panel-accent, #3fa98d);\n  outline-offset: -2px;\n}\n\n/* 拖动期间整页禁用文本选择，光标保持 col-resize，避免选中旁边的文字。 */\nhtml.kf-panel-resizing,\nhtml.kf-panel-resizing * {\n  cursor: col-resize !important;\n  user-select: none !important;\n}\n\n@media (prefers-reduced-motion: reduce) {\n  .panel-resizer::before {\n    transition: none;\n  }\n}\n");
+modules['knowledge-map.js'].mountMap(document.getElementById('atlas'),course,null,null,null,":host{position:relative;display:block;min-width:0;height:100%;background:#060b19;border-radius:14px;overflow:hidden}\n:host(:fullscreen){border-radius:0}\n.atlas{position:absolute;inset:0;container:atlas / size}\n.shell{color-scheme:dark;--line:rgba(173,200,255,.15);--ink:#eff5ff;--soft:#a0b1cc;--ice:#8bcaff;--header:68px;--gutter:clamp(18px,2.3vw,40px);--surface:#101d31}\n*{box-sizing:border-box}\n[hidden]{display:none!important}\n.shell{margin:0;background:#040817;color:var(--ink);font:14px/1.65 \"Segoe UI\",\"PingFang SC\",\"Microsoft YaHei\",sans-serif;height:100%;overflow:hidden}\nbutton,input,select{font:inherit;color:inherit;outline:none}\nbutton,a{touch-action:manipulation;-webkit-tap-highlight-color:transparent}\nbutton{background:none;cursor:pointer;padding:0;border:0;display:inline-flex;gap:7px;align-items:center;justify-content:center;border-radius:8px;transition:color .18s,background-color .18s,border-color .18s}\nbutton:disabled{opacity:.35;cursor:default}\nbutton:hover:enabled{color:white;background-color:#a7c5ff16}\nbutton:focus-visible,a:focus-visible,summary:focus-visible,select:focus-visible{outline:2px solid #89ccff;outline-offset:1px}\na{color:var(--ice);text-decoration:none}\na:hover{color:white}\n.defs{position:absolute;width:0;height:0}\n.ic{width:18px;height:18px;display:block;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round;flex:none}\n.icon{width:34px;height:34px;flex-shrink:0}\n.divider{width:1px;height:18px;background:#b4caff33;margin:0 8px;display:inline-block}\nh1,h2,h3,p{margin:0}\nh1{font-size:16px;font-weight:550;letter-spacing:.06em;color:#d9e4f7}\nh2{font-size:21px;line-height:1.5}\nh3{font-size:16px}\nheader,nav,#finder label,.toolbar,.modes,#utilities,.hud,#zoom,#legend,.top,.line,.row,#tabs,.visual-controls,.walk footer{display:flex;align-items:center}\nheader{height:var(--header);padding:0 var(--gutter);gap:10px;position:relative;z-index:5;background:#070d1c;border-bottom:1px solid #809fd122;white-space:nowrap}\n#brand{font:650 22px/1.2 \"Segoe UI\",sans-serif;letter-spacing:-.7px;gap:9px}\n#brand:hover{background:none}\n#brand svg{width:36px;height:36px}\nnav{margin-left:auto;color:#c8d4e8;gap:6px}\nnav button{height:36px;padding:0 10px}\nnav .ic{width:19px;height:19px}\n#finder{position:absolute;left:50%;transform:translateX(-50%);width:min(29cqw,440px)}\n#finder label{background:#eef5ff0a;border:1px solid var(--line);border-radius:22px;padding:0 12px 0 15px;height:37px;gap:10px;color:#8293b0}\n#finder label:focus-within{border-color:#80bfff88;box-shadow:0 0 0 3px #88bcff0e}\n#query{width:100%;background:none;border:none;min-width:0;color:var(--ink);font-size:13px;padding:0}\n#query::placeholder,input::placeholder{color:#8d9db9}\nkbd{font:13px/18px Consolas,monospace;color:#a5b5cf;border:1px solid #becfff33;padding:0 5px;border-radius:5px;background:#aec5ff08}\n.glass{background:rgba(13,22,42,.82);border:1px solid var(--line);border-radius:12px;box-shadow:0 5px 18px #01051029;backdrop-filter:blur(20px);color:#c2d1ea}\n#matches{position:absolute;top:calc(100% + 10px);width:max(100%,394px);left:50%;transform:translateX(-50%);max-height:min(64vh,520px);overflow:auto;padding:8px;box-shadow:0 12px 55px #0008;background:#0d162bf7}\n#matches button{display:flex;justify-content:flex-start;width:100%;padding:9px 10px;text-align:left;line-height:1.5;gap:12px}\n#matches button b{min-width:54px;flex:none;font-size:12px;color:var(--c,var(--ice));font-weight:500}\n#matches button span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}\n#matches small{display:block;padding:8px 10px;white-space:normal}\n#matches button:focus{background-color:#94baff22}\nmain{height:calc(100% - var(--header));display:flex;position:relative;overflow:clip}\n#map{flex:1;min-width:0;position:relative;isolation:isolate;container-type:inline-size}\n#space,#scene,#sky,#labels{position:absolute;inset:0;width:100%;height:100%}\n/* Keep the drawing surface stable while the reader slides over its edge. */\n#space,#scene{width:var(--scene-width,100%);height:var(--scene-height,100%)}\n#scene{touch-action:none;cursor:grab;outline:none;user-select:none}\n#scene.dragging,#scene.dragging *{cursor:grabbing}\n#scene:focus-visible{box-shadow:inset 0 0 0 1px #74baff80}\n.route-hint{position:absolute;z-index:2;transform:translateX(-50%);pointer-events:none;max-width:224px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding:4px 10px;border-radius:8px;border:1px solid #92bcff50;background:#0b152bf5;color:#e2efff;box-shadow:0 3px 15px #0004;font-size:13px;line-height:20px}\n#labels{pointer-events:none}\n#labels button{pointer-events:auto;position:absolute;left:0;top:0;white-space:nowrap;line-height:1.2;will-change:transform}\n#labels .sun{font-size:clamp(17px,1.6vw,22px);font-weight:600;letter-spacing:.08em;color:#fff3d6;text-shadow:0 1px 5px #040818,0 0 18px #ffd69150}\n#labels .point,#labels .grain{padding:0 4px;color:#deebff;font-weight:450;text-shadow:0 1px 4px #000,0 0 6px #030819,0 0 12px #030819,0 0 18px #040919}\n#labels .point{font-size:clamp(13px,1.05vw,16px)}\n#labels .grain{font-size:12px;line-height:1.55;color:var(--c)}\n#labels .expanded{font-size:clamp(15px,1.2vw,18px);font-weight:500}\n#labels .constellation{font-size:12px;letter-spacing:.045em;color:color-mix(in srgb,var(--c) 80%,#91a2c0);text-shadow:0 1px 6px #020612,0 0 9px #020612}\n#labels .hub{padding:7px 13px;gap:8px;border:1px solid color-mix(in srgb,var(--c) 45%,transparent);color:#f6f9ff;background:linear-gradient(110deg,color-mix(in srgb,var(--c) 14%,#060d1eed),#080f22e8);box-shadow:0 0 18px color-mix(in srgb,var(--c) 13%,transparent),inset 0 0 12px color-mix(in srgb,var(--c) 5%,transparent);font-size:clamp(15px,1.22vw,20px);font-weight:600;letter-spacing:.045em;border-radius:10px}\n#labels .hub b{font:italic 600 1.21em/1.1 Georgia,serif;color:var(--c);text-shadow:0 0 14px var(--c)}\n#labels .bright,#labels .hub:hover{color:white;border-color:var(--c);background-color:#091229;box-shadow:0 0 16px color-mix(in srgb,var(--c) 20%,transparent)}\n#labels .point.bright{font-size:15px;padding:6px 10px;border:1px solid var(--c)}\n#labels .logic-node{font-size:13px;white-space:normal;line-height:1.5;padding:5px 7px;min-height:38px;border:1px solid color-mix(in srgb,var(--c) 42%,transparent);background:color-mix(in srgb,var(--c) 9%,#070f22)}\n#labels .logic-node.bright{color:var(--c);border-color:currentColor}\n#labels .logic-node:before,.dot{content:\"\";display:inline-block;width:7px;height:7px;flex:none;border-radius:50%;background:var(--c);box-shadow:0 0 10px var(--c)}\n.toolbar,.hud{position:absolute;left:var(--gutter);right:var(--gutter);justify-content:space-between;pointer-events:none}\n.toolbar{top:20px;align-items:flex-start}\n.toolbar>*,.hud>#zoom{pointer-events:auto}\n.modes{padding:4px;gap:2px}\n.modes button{height:32px;font-size:13px;padding:0 15px;color:#abbad5}\n.modes button[aria-pressed=true]{background:#23375b;color:#c0deff;box-shadow:inset 0 0 0 1px #80bcff38}\n.modes [aria-pressed=true] .ic{color:#8bcaff}\n#utilities{gap:10px;position:relative}\n#utilities>button,#up{height:38px;font-size:13px;padding:0 13px}\n#spin .ic{height:15px;width:15px}\n#spin[aria-pressed=true],#layers[aria-expanded=true]{border-color:#75baff99;color:#9ed2ff}\n#options{position:absolute;top:49px;right:0;padding:8px 15px;width:210px;max-height:calc(100dvh - var(--header) - 140px);overflow:auto;background:#0d162bf5}\n#options label{display:flex;align-items:center;justify-content:space-between;cursor:pointer;padding:8px 0;font-size:13px}\n#options input[type=checkbox]{appearance:none;width:29px;height:17px;background:#394767;border-radius:10px;margin:0;cursor:pointer}\n#options input[type=checkbox]:before{content:\"\";display:block;width:11px;height:11px;border-radius:50%;background:white;margin:3px;transition:transform .2s}\n#options input[type=range]{margin:0;width:105px;accent-color:#97bffd;cursor:pointer}\n.exposure{margin-top:5px;padding:7px 0;border-top:1px solid var(--line);text-align:right}\n#defaultLight{font-size:12px;color:var(--ice);padding:2px 5px}\n#options input:checked{background:#588ce8}\n#options input:checked:before{transform:translateX(12px)}\n#options input:focus-visible{outline:2px solid var(--ice);outline-offset:3px}\n#up{position:absolute;top:74px;left:var(--gutter);max-width:85%;height:32px;border-radius:9px}\n#legend{gap:16px;padding-top:9px;font-size:13px;color:#b6cbef}\n#legend span:nth-child(2){color:#ffac82}\n#legend span:last-child{color:#c7a3ff}\n.hud{bottom:20px;font-size:13px;color:var(--soft);height:40px}\n#counts,#tips,#tips span{display:flex;align-items:center;gap:7px;white-space:nowrap}\n#counts b{font-weight:600;color:#d4e3fa;font-variant-numeric:tabular-nums}\n#counts i{width:3px;height:3px;background:#516586;border-radius:50%;margin:0 4px}\n#tips{position:absolute;left:50%;transform:translateX(-50%);gap:20px;color:#93a5c2;font-size:12px}\n#tips .ic{width:15px;height:15px}\n#zoom{padding:3px}\n#percent{width:51px;height:32px;font-size:13px;font-weight:500;font-variant-numeric:tabular-nums}\n#zoom .divider{margin:0 5px}\n#catalog{position:absolute;inset:80px 0 76px;overflow:auto;padding:0 var(--gutter)}\n#catalog section{margin:0 auto 28px;max-width:1260px}\n#catalog h3{color:var(--c);margin:8px 0 12px;display:flex;align-items:center;gap:10px}\n#catalog button{background:#0c162bb0;border-top:1px solid var(--line);border-radius:0;display:grid;grid-template-columns:1.15fr 2.5fr 1.4fr 24px;gap:24px;padding:16px;width:100%;text-align:left;justify-items:start;font-size:14px}\n#catalog button:hover{background:#172541}\n#catalog button span{color:#becbe2}\n#catalog button b{font-weight:550}\nsmall,.caption{font-size:12px;color:var(--soft)}\n#detail{position:relative;width:min(var(--kf-panel-width,clamp(384px,30%,490px)),calc(100% - 240px));display:flex;flex-direction:column;background:linear-gradient(160deg,color-mix(in srgb,var(--c) 6%,#091225),#080f20 50%);border-left:1px solid var(--line);position:relative;z-index:2;box-shadow:-20px 0 80px #01051566}\n.pad{padding:16px 22px 0;border-bottom:1px solid var(--line)}\n.line{justify-content:space-between;gap:10px}\n#previous{font-size:13px;color:var(--c)}\n#name{font-size:23px;margin:10px 0 14px}\n#tabs{gap:22px}\n#tabs button{padding:6px 0 10px;color:var(--soft);border-radius:0;border-bottom:2px solid transparent}\n#tabs button[aria-pressed=true]{border-color:currentColor;color:var(--c)}\n#lesson{padding:20px 22px 32px;min-height:0;overflow:auto}\n#lesson h3{font-size:15px;margin:18px 0 4px}\n#lesson p{font-size:14px;line-height:1.85;color:#c6d4ea}\n.lesson-links{display:grid;gap:7px;margin:0 0 15px;padding:0 0 14px;border-bottom:1px solid var(--line);font-size:13px}\n.lesson-links>div{--tone:#91caff;display:grid;grid-template-columns:auto minmax(0,1fr);align-items:start;gap:9px}\n.lesson-links .after{--tone:#74dfc7}\n.lesson-links .confused{--tone:#ffb086}\n.lesson-links .related{--tone:#c7a1ff}\n.lesson-links b{font-size:12px;font-weight:550;line-height:23px;padding:0 6px;border-radius:5px;color:var(--tone);background:color-mix(in srgb,var(--tone) 10%,transparent)}\n.lesson-links>div>div{display:flex;flex-wrap:wrap;gap:2px 12px}\n.lesson-links button{padding:0;color:#d4e1f5;line-height:23px;text-align:left;font-size:13px}\n.lesson-links button:hover,.lesson-links button:focus-visible{color:var(--tone);text-decoration:underline;text-underline-offset:3px}\n#lesson .lead{font-size:16px;color:#f6f9ff}\n.walk,.node-visual,.story-lab,.box{margin:14px 0;padding:15px;background:#11203a;border-radius:13px;border:1px solid var(--line)}\n#lesson section h3{margin:0 0 5px}\n#lesson svg:not(.ic){width:100%;display:block}\n#lesson input[type=range]{width:100%;accent-color:var(--c)}\n#lesson .walk{text-align:center;padding:20px 12px 10px}\n.walk strong{display:block;font:600 19px/1.7 \"Cambria Math\",\"Segoe UI\",sans-serif;color:var(--c);margin-bottom:12px}\n.visual-controls,.walk footer{justify-content:space-between;font-size:12px;margin-top:12px;color:#a6bfdc;gap:3px}\n#lesson .row{margin-top:10px}\n#lesson .relation{padding:12px 0;border-bottom:1px solid var(--line)}\n#lesson .relation button:first-child,#lesson .qrow{justify-content:flex-start;text-align:left;gap:9px;color:var(--c)}\n#lesson .qrow{padding:14px 0;border-radius:0;display:block;color:var(--ice);width:100%;border-bottom:1px solid var(--line)}\n#lesson .qrow span{color:var(--soft);font-size:12px;margin-left:12px}\n#lesson .qrow p{margin-top:5px}\n#lesson .source{margin-top:20px;padding-top:14px;border-top:1px solid var(--line)}\n#lesson summary{margin:12px 0 5px}\n#lesson .hint{margin-top:12px}\ndialog{width:min(810px,94vw);border-radius:18px;max-height:87dvh;border:1px solid #a4caff38;padding:0;background:#0b1427;color:var(--ink);box-shadow:0 22px 100px #0008}\ndialog::backdrop{background:#010511ac;backdrop-filter:blur(7px)}\n.top{position:sticky;top:0;background:#101a30f7;z-index:2;border-bottom:1px solid var(--line);padding:13px 22px;gap:12px}\n.top h2{flex:1;font-size:19px}\n#back{color:var(--ice);padding:3px 8px}\n#body{padding:14px 23px 22px}\n#body p{margin:7px 0;white-space:pre-wrap;color:#c9d5ed;line-height:1.8}\n#body .caption{color:var(--soft)}\n.row{flex-wrap:wrap;gap:7px;margin:7px 0}\n.row button,.row a,.box button,.walk button,.visual-controls button{font-size:13px;padding:5px 9px;color:#b7d9ff;background:#a3c9ff0d;border:1px solid #a3c9ff2b;border-radius:8px}\n.row button.accent{background:#274c80;color:white}\n.box small{display:block}\n#body input,#body select{background:#0b1529;border:1px solid #a3c9ff45;padding:9px 10px;border-radius:9px;max-width:100%}\n#body input{flex:1;min-width:150px}\n#body input:focus{border-color:var(--ice)}\nsummary{color:var(--ice);cursor:pointer}\n.step{padding:12px 0;border-top:1px solid var(--line)}\n.step.target{background:#7bbcff14;border-left:2px solid var(--ice);padding-left:12px;scroll-margin:80px}\n.step strong{margin-left:8px}\n.pill{font-size:13px;font-weight:600;line-height:1.8;color:var(--ice)}\n.hint{padding:12px;background:#86bbff10;border-left:2px solid var(--ice);border-radius:0 8px 8px 0}\n*{scrollbar-color:#35435f transparent;scrollbar-width:thin}\n@container (max-width:880px){\n #tips{display:none}\n #labels .hub{font-size:14px;padding:7px 9px;gap:5px}\n #catalog button{grid-template-columns:1fr 2fr 20px;gap:12px}\n #catalog small{display:none}\n}\n@container (max-width:620px){\n .modes button{padding:0 11px}\n #utilities>button{width:38px;padding:0}\n #utilities button span,#legend,#labels .hub b{display:none}\n #counts{font-size:12px;gap:4px}\n #counts i{margin:0 1px}\n #labels .hub{font-size:13px;letter-spacing:0;padding:7px 8px}\n #labels .point{font-size:12px}\n #labels .expanded{font-size:13px}\n #catalog button{display:flex;align-items:start;flex-direction:column;padding:11px;gap:4px}\n #catalog .ic{display:none}\n #catalog small{display:block}\n #zoom .icon{width:30px}\n #percent{width:40px}\n #zoom .divider{margin:0 2px}\n .toolbar{top:12px}\n #up{top:63px}\n .hud{bottom:max(12px,env(safe-area-inset-bottom))}\n}\n@container (max-width:385px){\n .modes .ic,#counts .edges{display:none}\n}\n@container atlas (max-width:990px){\n .shell{--header:60px;--gutter:16px}\n nav button span,header h1,#brand+.divider{display:none}\n nav button{width:32px;padding:0}\n #finder{width:37cqw}\n}\n@container atlas (max-width:785px){\n #detail{position:absolute;bottom:0;width:100%;height:56%;border:1px solid var(--line);border-radius:20px 20px 0 0}\n main:has(#detail:not([hidden])) #map{height:44%}\n main:has(#detail:not([hidden])) .hud,main:has(#detail:not([hidden])) #up,main:has(#detail:not([hidden])) .toolbar{display:none}\n .pad{padding:8px 17px 0}\n #name{margin:1px 0 5px;font-size:19px}\n #lesson{padding:12px 17px 28px}\n #tabs button{padding:4px 0 6px}\n}\n@container atlas (max-width:660px){\n .shell{--header:56px;--gutter:12px}\n #brand{font-size:17px;gap:5px}\n #brand svg{width:29px;height:29px}\n header{gap:4px}\n nav{gap:2px}\n nav .divider,#finder kbd{display:none}\n #finder{position:static;transform:none;margin-left:auto;width:auto}\n #finder label{padding:0;justify-content:center;color:#c8d4e8;width:32px;height:34px;background:none;border:0;position:relative}\n #query{position:absolute;inset:0;opacity:0;cursor:pointer}\n #finder:focus-within{position:absolute;inset:0;width:100%;background:#080f20;z-index:3;padding:9px 12px}\n #finder:focus-within label{width:100%;background:#ffffff0a;border:1px solid var(--line);padding:0 12px}\n #finder:focus-within #query{position:static;opacity:1;cursor:text;font-size:16px}\n #matches{width:95cqw;top:100%}\n nav{margin:0}\n .top,#body{padding:12px}\n .box{padding:12px}\n .top h2{font-size:16px}\n}\n@container atlas (max-height:520px){\n .shell{--header:48px}\n .toolbar{top:6px}\n .hud{bottom:5px}\n #up{top:53px}\n}\n@keyframes reveal-side{from{transform:translateX(100%);opacity:0}to{transform:none;opacity:1}}\n@keyframes reveal-bottom{from{transform:translateY(100%);opacity:0}to{transform:none;opacity:1}}\n@keyframes reveal-name{from{opacity:0}}\n@media(prefers-reduced-motion:no-preference){\n #map[data-view=sky] #labels button{animation:reveal-name .18s ease-out}\n #map[data-view=sky]+#detail:not([hidden]){animation:reveal-side .48s .22s cubic-bezier(.22,.64,.3,1) backwards}\n @container atlas (max-width:785px){\n  #map[data-view=sky]+#detail:not([hidden]){animation-name:reveal-bottom}\n }\n}\n@media(prefers-reduced-motion:reduce){:host(:not(.force-motion)) *{transition:none!important}}\n.chart-fill-mastered{fill:var(--status-fill-mastered,#d78b51)}.chart-fill-sparse-good{fill:var(--status-fill-sparse-good,#edb985)}.chart-fill-sparse-poor{fill:var(--status-fill-sparse-poor,#81b9a5)}.chart-fill-weak{fill:var(--status-fill-weak,#238778)}.chart-fill-mixed{fill:var(--status-fill-mixed,#a28bc7)}.chart-fill-insufficient-evidence{fill:var(--status-fill-insufficient-evidence,#c9d4dc)}.chart-fill-unobserved{fill:var(--status-fill-unobserved,#9fb2c0)}.chart-fill-not-applicable{fill:var(--status-fill-not-applicable,#e9edf0)}\n.chart-swatch-mastered{background:var(--status-fill-mastered,#d78b51)}.chart-swatch-sparse-good{background:var(--status-fill-sparse-good,#edb985)}.chart-swatch-sparse-poor{background:var(--status-fill-sparse-poor,#81b9a5)}.chart-swatch-weak{background:var(--status-fill-weak,#238778)}.chart-swatch-mixed{background:var(--status-fill-mixed,#a28bc7)}.chart-swatch-insufficient-evidence{background:var(--status-fill-insufficient-evidence,#c9d4dc)}.chart-swatch-unobserved{background:var(--status-fill-unobserved,#9fb2c0)}.chart-swatch-not-applicable{background:var(--status-fill-not-applicable,#e9edf0)}\n:host([data-interactive-map]) #brand+:is(.divider),:host([data-interactive-map]) h1{display:none}\n#personal{position:absolute;top:69px;right:var(--gutter);display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:6px 10px;font-size:12px;pointer-events:none}\n#personal span{display:flex;align-items:center;gap:5px}\n#personal i{width:9px;height:9px;border-radius:50%}\n.explorer.compact-legend .personal-legend{max-width:170px;gap:4px 9px;font-size:11px}\n#detail .panel-resizer{z-index:3}\n#tabs{gap:clamp(8px,1.25vw,22px)}\n#tabs button{white-space:nowrap}\n#lesson .row{flex-wrap:wrap}\n#lesson .source a{color:var(--ice)}\n#lesson .source p{margin-block:6px}\n#lesson .story-link{display:block;color:var(--ice);padding:5px 0;text-align:left}\n#lesson .visual-caption{min-height:3.7em}\n#lesson svg [fill=\"#23836d\"],#lesson svg [fill=\"#16836e\"]{fill:#65ebbd}\n#lesson svg [fill=\"#517ead\"]{fill:#8dc3ff}\n#lesson svg [fill=\"#bb783b\"]{fill:#ffc082}\n@container atlas (max-width:785px){#detail .panel-resizer{display:none}}\n@container (max-width:490px){#personal{top:auto;bottom:64px;right:10px}}\n\n/* =====================================================================\n   可拖拽面板把手 —— 「讲解」面板与「学生差异」抽屉共用\n   ---------------------------------------------------------------------\n   两个面板的宽度逻辑在 panel-resize.mjs 里；这里只负责外观：\n   左边缘 8px 的透明抓取条，悬停 / 拖动 / 键盘聚焦时显示薄荷色竖线。\n   本文件同时被主文档与知识地图的 shadow root 引用，所以只用自定义属性\n   取色（--panel-accent 在 theme.css 的调色板里定义，浅色与深色各一支）。\n   ===================================================================== */\n\n.panel-resizer {\n  position: absolute;\n  left: 0;\n  top: 0;\n  bottom: 0;\n  width: 8px;\n  z-index: 6;\n  padding: 0;\n  border: 0;\n  border-radius: 8px;\n  background: transparent;\n  cursor: col-resize;\n  touch-action: none;\n}\n\n.panel-resizer::before {\n  content: \"\";\n  position: absolute;\n  left: 3px;\n  top: 10px;\n  bottom: 10px;\n  width: 2px;\n  border-radius: 2px;\n  background: transparent;\n  transition: background .16s ease, box-shadow .16s ease;\n}\n\n.panel-resizer:hover::before,\n.panel-resizer:focus-visible::before,\n.panel-resizer.is-dragging::before {\n  background: var(--panel-accent, #3fa98d);\n  box-shadow: 0 0 0 3px color-mix(in srgb, var(--panel-accent, #3fa98d) 26%, transparent);\n}\n\n.panel-resizer:focus-visible {\n  outline: 2px solid var(--panel-accent, #3fa98d);\n  outline-offset: -2px;\n}\n\n/* 拖动期间整页禁用文本选择，光标保持 col-resize，避免选中旁边的文字。 */\nhtml.kf-panel-resizing,\nhtml.kf-panel-resizing * {\n  cursor: col-resize !important;\n  user-select: none !important;\n}\n\n@media (prefers-reduced-motion: reduce) {\n  .panel-resizer::before {\n    transition: none;\n  }\n}\n");
 </script></body></html>

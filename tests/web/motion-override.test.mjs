@@ -103,9 +103,12 @@ test('motion.css is not gated by a media query the app cannot override', () => {
   assert.match(read('login.css'), /html:not\(\.kf-force-motion\) \*/);
 });
 
-test('drag linkage is not gated on the ambient-motion switch', () => {
-  // 拖拽联动是直接操作反馈，必须无条件生效（否则系统关动画时拖模块没有联动）。
-  const map = read('knowledge-map.js');
-  const wake = map.slice(map.indexOf('function wake()'), map.indexOf('function wake()') + 600);
-  assert.doesNotMatch(wake, /!dynamic/);
+test('星图关闭星尘动效仍可手动旋转和平移', () => {
+  const map = read('star-map.mjs');
+  const drag = map.slice(map.indexOf("scene.addEventListener('pointerdown'"),map.indexOf('function release('));
+  assert.match(drag,/e\.button===2/);
+  assert.match(drag,/if\(press\.pan\)/);
+  assert.match(drag,/rotateView\(/);
+  assert.doesNotMatch(drag,/reduced|motion|view\.k>/);
+  assert.match(map,/window\.kfMotionAllowed\(\)/);
 });

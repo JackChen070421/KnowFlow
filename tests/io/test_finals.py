@@ -177,7 +177,10 @@ def test_read_only_teacher_and_student(batch, tmp_path):
 
         assert get("/api/finals", False)[0] == 401
         assert get("/api/snapshot")[0] == 404
-        assert b"finals.js" in get("/student")[1]
+        page = get("/student")[1]
+        assert b"finals.js" in page and b'id="open-map" hidden' in page
+        for asset in ("star-curriculum", "star-map", "star-geometry", "star-template"):
+            assert get(f"/{asset}.mjs")[0] == 200
         code, body = get("/api/finals?student_id=D02")
         result = json.loads(body)
         assert code == 200 and result["quality"] is None

@@ -249,21 +249,14 @@ test('挂载时恢复本机宽度也会触发一次 immediate 回调', () => {
   assert.deepEqual(calls, [{ width: 655, immediate: true }]);
 });
 
-test('面板宽度与窗口 resize 复用知识地图既有的 fit 做整图适配', () => {
-  const map = read('knowledge-map.js');
-  // 选中节点只高亮，不再把相机缩到单个类别（否则窄画布一定有节点被裁）。
-  assert.doesNotMatch(map, /const selected=active&&layoutMode==='chapter'/);
-  assert.match(map, /const focus=\$\('topic'\)\.value/);
-  // 拖拽中节流 120ms；松手 / 键盘 / 双击 / 窗口 resize 立即一次。
-  assert.match(map, /const REFIT_DELAY=120/);
-  assert.match(map, /onResize:\(width,\{immediate\}\)=>\{if\(!mapMounted\)return;if\(immediate\)refitNow\(\);else scheduleRefit\(\)\}/);
-  assert.match(map, /function refitNow\(\)\{[\s\S]{0,300}?fit\(false\)/);
-  assert.match(map, /function scheduleRefit\(\)\{[\s\S]{0,400}?fit\(false\)/);
-  assert.match(map, /window\.addEventListener\('resize',onWindowResize\)/);
-  assert.match(map, /new ResizeObserver\(\(\)=>\{[\s\S]{0,300}?scheduleRefit\(\)\}\)/);
-  // 左下角工具栏与右上角图例的高度参与适配，节点标签不会被浮层盖住。
-  assert.match(map, /bottomInset=\(toolsBox\?toolsBox\.height:36\)\+20/);
-  assert.match(map, /topInset=width<820\?Math\.max\(10,legendBox\.bottom-svgBox\.top\+10\):10/);
-  assert.match(map, /classList\.toggle\('compact-legend'/);
-  assert.match(read('knowledge-map.css'), /\.explorer\.compact-legend \.personal-legend/);
+test('星图随父容器与面板宽度适配，同时保留当前镜头与窄屏图例', () => {
+  const map = read('star-map.mjs');
+  assert.match(map,/new ResizeObserver\(/);
+  assert.match(map,/observeSize\.observe\(host\)/);
+  assert.match(map,/observeSize\.observe\(host\.parentElement\)/);
+  assert.match(map,/observeSize\.disconnect\(\)/);
+  assert.match(map,/classList\.toggle\('compact-legend'/);
+  assert.match(map,/view\.x\+=\(W-oldW\)\/2\/rx\/view\.k/);
+  assert.match(map,/fly\(to,instant\)/);
+  assert.match(read('knowledge-map.css'),/\.explorer\.compact-legend \.personal-legend/);
 });

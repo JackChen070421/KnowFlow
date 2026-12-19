@@ -75,6 +75,8 @@ KnowFlow 把课程材料、题目、学生作答记录，变成三样可核对�
 
 ### 启动与已有功能
 
+启动方式见 [`scripts/start_dashboard.ps1`](scripts/start_dashboard.ps1) 与「快速开始」；以下按模块说明当前已经实现的功能与操作入口。
+
 ### 个人地图与变式训练
 
 课程地图采用「课程中心 → 三大知识类别 → 21 个知识点」的辐射结构，移除独立的「探索脉络」入口。
@@ -226,7 +228,7 @@ data/raw → 适配层(io) → data/interim → knowledge → diagnosis → reco
 
 | 脚本 | 作用 | 成功标志 |
 |---|---|---|
-| `scripts/check_contracts.py` | 必需目录/文件、schema 解析与 `$id` 唯一、`data/raw` 与 `data/interim` 下的文件**必须被 Git 忽略**、`.gitignore` 规则 | `OK (24 schemas)` |
+| `scripts/check_contracts.py` | 必需目录/文件、schema 解析与 `$id` 唯一、受限目录（raw/interim/reviews/progress/feedback/auth/learning/training）下的文件**必须被 Git 忽略**、`.gitignore` 规则 | `OK (24 schemas)` |
 | `scripts/check_examples.py` | `examples/synthetic/input/` 10 张 CSV 的表头、必填、类型、主键、逐行 schema | `OK (10 tables)` |
 | `scripts/validate_outputs.py` | 一份 JSON 对一份 schema | `OK (0 errors)` |
 | `scripts/ingest_raw.py` | 官方材料落地 + `sha256`/行数指纹；`--check` 对照入库的 `data/manifests/*.structure.json` 自检；`--export-structure` 重新钉指纹 | `INGEST OK` / `CHECK OK` |
@@ -253,6 +255,9 @@ KnowFlow/
 ├─ data/reviews/<dataset_id>/ # 本机人工复核账本，gitignore
 ├─ data/progress/<dataset_id>/ # 本机学习路径进度事件，gitignore
 ├─ data/feedback/<dataset_id>/ # 本机教学反馈与补充证据，gitignore
+├─ data/auth/                # 本机账号（scrypt 哈希），gitignore
+├─ data/learning/<dataset_id>/ # 学生学习空间记录，gitignore
+├─ data/training/<dataset_id>/ # 变式训练试卷与扫描，gitignore
 └─ .github/                 # CI + PR 模板
 ```
 
@@ -553,8 +558,9 @@ uv run python -m knowflow.cli explain --student S001 --knowledge-id K-07
 |---|---|---|
 | `io` | pandas | 可选：当前 io 层用标准库 `csv`，不依赖 pandas |
 | `stats` | numpy, scipy | 可选统计库；**当前诊断不依赖**（Beta 用纯 Python 实现） |
-| `llm` | openai | 任务3 的 LLM 文字层（默认关闭；`--llm` / `explain` 才需要） |
-| `app` | streamlit, plotly | 演示界面 |
+| `llm` | 无第三方 SDK | 已弃用的空 extra；`llm/client.py` 用标准库直连 OpenAI 兼容接口 |
+| `training` | reportlab, pillow, pymupdf | 变式试卷导出 PDF、扫描入库与预览（缺失时相关接口报错，不影响其他页面） |
+| `app` | streamlit, plotly | 历史预留的旧版仪表盘依赖，当前 Web 界面不依赖 |
 | `dev` | pytest, ruff, mypy, pre-commit | 开发与 CI |
 
 Linux / macOS：

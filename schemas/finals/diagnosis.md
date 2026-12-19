@@ -1,19 +1,20 @@
-# 任务 2 · 学情诊断与班级分析 1.0.0
+# 任务 2 · 学情诊断与班级分析 1.1.0
 
 消费 [决赛标准数据](README.md) 2.0.0。机器契约见 [diagnosis.schema.json](diagnosis.schema.json)。仅在本机运行，无需密钥。所有结果含学情及记录编号，放在 Git 已忽略的目录内，禁止提交到公开仓库。
 
 ## 运行和复核
 
-在仓库根目录使用已安装项目依赖的 Python。先完成 M1 导入、构建和校验。有快照后运行以下两条命令。
+在仓库根目录使用已安装项目依赖的 Python。先完成 M1 导入、构建和校验。有快照后运行以下命令。
 
 ```powershell
 python scripts/diagnose_finals.py
 python scripts/diagnose_finals.py --verify
+python scripts/check_finals_steps.py
 ```
 
-默认批次为 `finals-public`。独立评测包落地后，在 M1 的导入、构建、验证及上述两条命令中都加 `--dataset-id finals-eval`。程序先从该批原件重算并逐字节核对 M1 快照，没有对应批次时报错，不借用其他批的学生。若评测包目录或字段变化，先复核输入契约。
+默认批次为 `finals-public`。独立评测包落地后，在 M1 的导入、构建、验证及上述三条命令中都加 `--dataset-id finals-eval`。程序先从该批原件重算并逐字节核对 M1 快照，没有对应批次时报错，不借用其他批的学生。若评测包目录或字段变化，先复核输入契约。
 
-产物位于 `artifacts/diagnosis/<dataset_id>/`。重复构建会替换同名文件，人工修订应另存并登记。复验只读，不覆盖修改。合成测试命令为 `python -m pytest tests/diagnosis/test_finals_diagnosis.py`。
+产物位于 `artifacts/diagnosis/<dataset_id>/`。重复构建会替换同名文件，人工修订应另存并登记。复验只读，不覆盖修改。合成测试命令为 `python -m pytest tests/diagnosis/test_finals_diagnosis.py tests/diagnosis/test_finals_audit.py tests/diagnosis/test_finals_risk.py`。
 
 | 文件 | 内容 |
 | --- | --- |
@@ -22,6 +23,60 @@ python scripts/diagnose_finals.py --verify
 | changes.json | 一人一类问题一项。包括原判、后判、新增和完整依据、建议动作及候选材料编号 |
 | 诊断结果表.csv | 官方八列顺序，UTF-8 BOM，编号用顿号分隔。无补充者后判列为空 |
 | 诊断核查摘要.md | 数据质量、同分异因候选、两班同题比较、改判、个人索引和需回查的评分点 |
+| 逐题核查.csv | 每个题号、操作和阶段一行，列出满分次数和操作覆盖情况，题级失分总数只在该题第一行出现 |
+| 待复核明细.csv | 以记录编号定位未归因和间接疑点，不含作答原文 |
+
+校验脚本在内存中替换步骤编号、结论引导词、运算同义词、乘号和全角符号，每次只改一种形式，按作答比较完整步骤证据。输出的 affected 为改写涉及的作答数，changed 为改写后步骤证据变化的作答数。检验只覆盖这些等价写法，不能据此估计诊断准确率。
+
+## 第二阶段 · 错误风险与分类敏感性
+
+同一组构建与复验命令会同时处理以下附加产物。第一阶段的七份文件、五类判断、原始分数和官方八列不变。输出仅限队内。先按 dataset_id、stage 取对应批次和阶段，再按 student_id、skill 关联。前端展示风险时必须同时标明观察量、题量和阶段。
+
+| 文件 | 用途 |
+| --- | --- |
+| formal_risk.json、combined_risk.json | [风险契约](risk.schema.json) 1.0.0。estimates 含同类证据、分节点和累计估计、权重对照与敏感性。in_diagnosis 区分原问题与仅有正确证据的操作 |
+| 操作风险对照.csv | 按官方表格的问题并集对照正式与补充后结果，显示原始次数、同题次数、权重和区间。空白表示不适用 |
+| 重做权重对照.csv | 含重做的问题逐项对照默认配置与五种重做权重，保留重做证据编号 |
+| 阈值敏感性.csv | 两阶段各 18 组条件的原始分类分布与改判数量 |
+| 第二阶段评估.md | 风险解释、需优先复核的判断、权重影响及按测验节点回测 |
+
+### 计算及验证
+
+1. 只取第一阶段按学生、作答、操作去重的 correct 和 error。间接疑点、待核验、背景、对照和连带失分不单独计入。如果后续操作在学生自己的上一步基础上做对，保留该操作本身的正确证据。没有直接观察时两种估计均为 null，不向学生显示先验均值。分节点估计仅用本节点证据，是否同题重做仍从该次作答之前的有效历史确定。
+2. 对可观察的同类操作，令 p 为错误概率，先验为 Beta(1,1)。每次有效作答首次见该题权重 1，与上次同题在不同测验时取 0.5，同测验取 0.25。权重只作用于统计估计。设 W 为权重之和，E 为错误权重之和。weighted 为 Beta(1+E,1+W−E) 的幂似然近似，equal 使用原始整数次数。两者均给出均值、等尾 90% 可信区间和 P(p>0.5)，后者不能解释为诊断正确率。题目难度、学习变化及证据选择都可能影响估计。权重为实验设定，repeat_sweep 按 0、0.25、0.5、0.75、1 统一调整所有重做，依次给出后验均值。
+3. 阈值分析保持原始整数口径，最低观察量取 2、3、4，持续错误比例严格超过 50%、60%、70%，最近连续出错取 1、2 次。默认 3、50%、1，须重现第一阶段标签。原有“已改正”规则优先且固定。没有观察、没有明确错误、只有一次观察和已改正的项目不参加一致率计算，避免把证据不足误读为稳定。agreement 是其余项目在 18 种设定下与原判相同的比例。汇总表的分布包含全部诊断，改判率分母只含参与测试的项目。
+4. backtest 以 N01 预测 N02，以 N01 和 N02 预测 N03，后者仅在合并阶段生成。每个目标节点开始前冻结历史，按学生和操作匹配，只评估有历史的明确正误。用目标节点每条去重证据的均方概率误差（Brier 分数，越小越好）对比历史错误率、等权后验均值、加权后验均值。另列预测前已见重做的子集。无可评估样本时分数为空。此检验依赖程序识别的正误和公开题目的选择，不能验证真实教学效果或替代独立人工标注。
+
+5. 探索性对照在数据批内按同一操作汇总目标节点之前的历史，排除被预测学生本人。设其他人已观察 n 次、出错 e 次，平滑参考率 q=(e+1)/(n+2)。peer_only 直接使用 q，peer_equal 与 peer_weighted 以 Beta(2q, 2−2q) 为先验，再更新个人历史。没有他人可用历史时回退至 Beta(1,1)。peer_covered 为有同操作参考样本的目标观察量。该对照是在查看统一先验的初步结果后增加的，未用目标节点选择参数，仅用于探索，须由独立数据复验。
+
+### 读取示例
+
+下例在本机读取正式阶段的单项风险。使用前先按当前账户的授权范围筛选。区间与均值均介于 0 和 1 之间。不要向学生端发送整班文件。
+
+```python
+import json
+from pathlib import Path
+
+
+def formal_operation(student_id, skill):
+    path = Path("artifacts/diagnosis/finals-public/formal_risk.json")
+    view = json.loads(path.read_bytes())
+    return next(
+        (row for row in view["estimates"]
+         if row["student_id"] == student_id and row["skill"] == skill),
+        None,
+    )
+```
+
+未找到条目表示该阶段没有此项记录。已找到的条目中，`summary.weighted` 为 null 表示暂无可估计的明确操作。`sensitivity.agreement` 为 null 表示当前诊断不适用本组试验，原因见 `sensitivity.status`。权重不改变 `summary.opportunities` 与 `summary.errors`。
+
+## 第一阶段核查口径
+
+- 每题的候选操作见 `src/knowflow/diagnosis/finals/catalog.py`。候选项只用于检查覆盖，不能按题号增加观察。逐条作答的 `operations` 区分正确、错误、间接疑点、无法定位、未观察到。未观察到可能是跳步、解法不同或规则未识别，不能据此说学生没学过。只有结果的综合题保留题级评分，不能反推中间过程。
+- `observations[].basis` 标记 process（可定位过程）、result（能直接核对的单项结果）、hypothesis（疑似模式）、unknown（证据不足）。只有 correct / error 进入整数统计。商的数值绝对值一致且符号相反，可直接核对商符号，不能推断学生的心理原因。复合运算、漏乘及减负数等有多种解释时保留疑点。冲突记录单独复核。
+- 同一评分点可以既有正确子步骤又有错误。按学生、有效作答、操作去重，错误优先。按时间记录该学生上次有效同题作答 `repeat_of`，保留 M1 的 quality.formal.repeats 与 quality.supplement.repeats，诊断层用 quality.repeat_counts 按节点单列同题重做。每次实际作答计一次，独立题量 `distinct_items` 单列，不引入权重。重做正确不证明新题迁移。
+- 个人问题新增 correct_ids、hint_ids、context_ids、repeat_ids。重复记录是有效观察的子集，support_ids 为对照，不参与该项计数。changes.json 的 counts 按 formal、supplement、combined 列出观察和错误次数。无新增同类操作与新增后全部正确分开表述。CSV 仍为官方八列。
+- 复核时同时检查 `逐题核查.csv`（每题每种候选操作的覆盖、疑点及失分分解）和 `待复核明细.csv`（人工复核入口），两份均为队内附件，不属于正式八列表。
 
 ## 如何复算
 
@@ -51,3 +106,22 @@ python scripts/diagnose_finals.py --verify
 - 学科层尚未提供正式决赛前置关系表时，使用标准数据中的题级关联和本模块的步骤规则。标为“步骤推断”的路径须与任务 1 逐条核准。单条关系本身不足以判定学生有问题。
 - 推荐层可按批次、学生、skill 关联 changes.json。materials 是同批题库中的候选题或教材，action 是建议强度，需和任务 3 的最终计划核对。偶发及已改正只保留复核材料，不自动布置专项作业。
 - 规则面向本赛题固定题目和已识别的解法，不是通用数学批改器。不同书写、等价解法、只有答案的题和评分矛盾须逐条复核。报告和 CSV 均需队内审核后提交。不要将全班快照直接返回给学生端。
+
+## 第三阶段 · 规则与模型协同复核
+
+[步骤复核契约](step_review.schema.json) 1.0.0 独立于正式表和风险估计。脚本先从原始批次重建 M1，核对当前 13 份任务 2 文件。没有对应批次或核验失败时停止。使用已生成的本机诊断，在项目根目录运行。
+
+```powershell
+python scripts/review_finals_steps.py
+python scripts/review_finals_steps.py --verify
+python scripts/review_finals_steps.py --llm
+python scripts/review_finals_steps.py --llm --verify
+```
+
+第一条只做本机分流和可执行的代数复算。第三条显式使用项目 Settings 中已启用的模型，可能产生费用。两个带 `--verify` 的命令只读本机缓存，不需要联网或密钥。评测批各命令均加 `--dataset-id finals-eval`。合成测试使用 `python -m pytest tests/diagnosis/test_finals_review.py`。
+
+- 文件放在 `artifacts/diagnosis/<dataset_id>/步骤复核/offline` 或 `model` 下。step_review.json 含模式标签、提示词摘要、模型名与逐项证据定位。步骤复核.csv 用于排查，教师独立复核模板.csv 隐去模型意见。第三阶段评估.md 为本次运行的汇总。教师标注须另存，重新构建会替换同名文件。回退时停用此附加脚本即可。
+- 每条记录对应一个原有的 review 失分点。以 dataset_id、record_id、point_id 连接，stage 为 formal 或 supplement，补充记录单列。原始记录按 source_row 查相应 CSV 逻辑行，lines 是 process_lines 的一基闭区间。whole 仅指全文待查，不能用来宣称某一行已错。无过程、评分冲突、歧义、超出模式范围直接分流。已判的正确、直接错误与连带失分点不进入这张表。
+- 对相邻两行完整的一元式，用有理数核对系数、变量、方向、边界和移项。对核验与解释类评分点检查评分要求、前序失误及说明标志。仅允许 [固定模式](../../src/knowflow/diagnosis/finals/review_model.py)，不会把模型用作开放式阅卷。crosscheck 只在本机算。question 代回原方程，written 代回学生所列方程，simplification 检查两式恒等性。passed 按原方程顺序存布尔值，无法严格解析时为 null。自列方程成立不能证明列式符合题意。
+- 外发的 llm_summary 使用固定的模式说明和通用占位引用，计数只指一种抽象模式，个人统计不填写真实值。每种模式最多一次请求。输入没有学生行、原文、公式、分数、行号、题号或真实人数。输出符合 llm_response.issue_labeling，额外限制引用、字段、操作、位置、原因和把握等级。只保存通过核查的枚举和失败状态。原始响应不落盘，人工提示由本机模板生成。复验可重建每项证据与派生文件，不能证明模型判断正确。
+- candidate 也须教师确认。仅此状态可查同一学生、同操作、严格早于当前节点的加权风险。low 只显示待查方向，skill 和风险保持空值。abstain、invalid、unavailable 分别代表拒答、拦截或接口异常。缺少本地配置时脚本会提示改用离线命令。全流程不会把模型意见当成新增作答或分数，不改正式分类。

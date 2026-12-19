@@ -21,6 +21,17 @@
 
 ---
 
+## 2026-11-28 — 初赛提交前自检：隐私门补新目录、文档计数与验收词表
+
+- 隐私门：`contracts.RESTRICTED_DIRS` / `GITIGNORE_MARKERS` 纳入 `data/auth`、`data/learning`、`data/training`；`check_contracts` 的通过文案改为按同一份清单生成，新目录的 ignore 规则被删掉会直接判失败。
+- 自检脚本：`scripts/chat_acceptance.py` 的「证据不够」词表补 `没测出来`——规则回答用「还没测出来」表达同一意思，原词表把它误判成「没有说明证据不够」；六条验收由 5/6 恢复为 6/6。
+- 文档同步：README / AGENT / data README 补三处受限目录；schema 计数 22→23、测试计数 242→498（并记 73 项前端测试）；依赖表 `llm` 改为「无第三方 SDK」、补 `training` extra、标注 `app` 为历史预留；修两处脚本文档计数与一个空标题。
+- 加固（前端）：变式训练扫描预览的外链补 `rel="noopener"`。
+- 验证：`check_contracts` OK (23 schemas)、`check_examples` OK (10 tables)、`ruff` 通过、`pytest` 498 项（497 passed + 1 xfail）、前端 `node` 73 项、`chat_acceptance --path rules` 6/6。
+- 回退：还原上述文件即可；诊断、推荐与页面行为不变。
+
+---
+
 ## 2026-11-27 — 教师端学习建议沿用学生汇总卡
 
 - 教师「学生明细 → 学生画像 → 学习建议」不再使用旧的计划列表，改为与学生端同一张 `advice-summary` 汇总卡：前三项优先安排、知识点概况、作答依据、材料与复核条件；展开仍可看课程要求、完整理由和原始作答。

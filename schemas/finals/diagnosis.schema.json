@@ -6,7 +6,7 @@
   "type": "object",
   "properties": {
     "version": {
-      "const": "1.0.0"
+      "const": "1.1.0"
     },
     "dataset_id": {
       "enum": [
@@ -189,6 +189,22 @@
                     ],
                     "additionalProperties": false
                   }
+                },
+                "correct_ids": {
+                  "$ref": "#/$defs/recordIds"
+                },
+                "hint_ids": {
+                  "$ref": "#/$defs/recordIds"
+                },
+                "context_ids": {
+                  "$ref": "#/$defs/recordIds"
+                },
+                "repeat_ids": {
+                  "$ref": "#/$defs/recordIds"
+                },
+                "distinct_items": {
+                  "type": "integer",
+                  "minimum": 0
                 }
               },
               "required": [
@@ -207,7 +223,12 @@
                 "alternative",
                 "materials",
                 "action",
-                "paths"
+                "paths",
+                "correct_ids",
+                "hint_ids",
+                "context_ids",
+                "repeat_ids",
+                "distinct_items"
               ],
               "additionalProperties": false
             }
@@ -379,6 +400,14 @@
                 "reason": {
                   "type": "string",
                   "minLength": 1
+                },
+                "basis": {
+                  "enum": [
+                    "process",
+                    "result",
+                    "hypothesis",
+                    "unknown"
+                  ]
                 }
               },
               "required": [
@@ -387,7 +416,8 @@
                 "point_id",
                 "line",
                 "verdict",
-                "reason"
+                "reason",
+                "basis"
               ],
               "additionalProperties": false
             }
@@ -415,6 +445,25 @@
               "minLength": 1
             },
             "uniqueItems": true
+          },
+          "operations": {
+            "type": "object",
+            "additionalProperties": {
+              "enum": [
+                "correct",
+                "error",
+                "indirect",
+                "unresolved",
+                "unobserved"
+              ]
+            }
+          },
+          "repeat_of": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "minLength": 1
           }
         },
         "required": [
@@ -429,7 +478,9 @@
           "observations",
           "direct",
           "carried",
-          "review"
+          "review",
+          "operations",
+          "repeat_of"
         ],
         "additionalProperties": false
       }
@@ -505,6 +556,14 @@
         "record_ids"
       ],
       "additionalProperties": false
+    },
+    "recordIds": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1
+      },
+      "uniqueItems": true
     }
   }
 }

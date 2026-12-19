@@ -1,0 +1,319 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://knowflow.local/schemas/finals/step_review.schema.json",
+  "title": "决赛任务 2 · 数学步骤辅助复核",
+  "description": "本机待核查评分点与脱敏模式的受限标签。每条只作人工核查线索，不能改动诊断、评分和风险。",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "version",
+    "dataset_id",
+    "provider",
+    "model",
+    "prompt_digest",
+    "decisions",
+    "rows"
+  ],
+  "properties": {
+    "version": {
+      "const": "1.0.0"
+    },
+    "dataset_id": {
+      "enum": [
+        "finals-public",
+        "finals-eval"
+      ]
+    },
+    "provider": {
+      "type": "string",
+      "minLength": 1
+    },
+    "model": {
+      "type": "string",
+      "minLength": 1
+    },
+    "prompt_digest": {
+      "type": "string",
+      "pattern": "^[a-f0-9]{64}$"
+    },
+    "decisions": {
+      "type": "object",
+      "propertyNames": {
+        "pattern": "^[a-z_]+$"
+      },
+      "additionalProperties": {
+        "$ref": "#/$defs/decision"
+      }
+    },
+    "rows": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/row"
+      }
+    }
+  },
+  "$defs": {
+    "decision": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "state",
+        "skill",
+        "anchor",
+        "reason",
+        "confidence"
+      ],
+      "properties": {
+        "state": {
+          "enum": [
+            "valid",
+            "invalid",
+            "unavailable",
+            "abstain"
+          ]
+        },
+        "skill": {
+          "enum": [
+            null,
+            "explain",
+            "meaning",
+            "check",
+            "check_system",
+            "check_model",
+            "flip",
+            "positive",
+            "quotient",
+            "transfer"
+          ]
+        },
+        "anchor": {
+          "enum": [
+            null,
+            "whole",
+            "pair"
+          ]
+        },
+        "reason": {
+          "enum": [
+            null,
+            "dependency",
+            "omission",
+            "sign",
+            "direction",
+            "movement"
+          ]
+        },
+        "confidence": {
+          "enum": [
+            null,
+            "low",
+            "medium",
+            "high"
+          ]
+        }
+      }
+    },
+    "row": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "stage",
+        "node_id",
+        "student_id",
+        "material_id",
+        "point_id",
+        "record_id",
+        "source_row",
+        "direct",
+        "prior_skills",
+        "hints",
+        "pattern",
+        "lines",
+        "route",
+        "skill",
+        "confidence",
+        "reason",
+        "action",
+        "history_n",
+        "risk_mean",
+        "risk_low",
+        "risk_high",
+        "crosscheck"
+      ],
+      "properties": {
+        "stage": {
+          "enum": [
+            "formal",
+            "supplement"
+          ]
+        },
+        "node_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "student_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "material_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "point_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "record_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "source_row": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 1
+        },
+        "direct": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          },
+          "uniqueItems": true
+        },
+        "prior_skills": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          },
+          "uniqueItems": true
+        },
+        "hints": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          },
+          "uniqueItems": true
+        },
+        "pattern": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "lines": {
+          "type": "array",
+          "maxItems": 2,
+          "items": {
+            "type": "integer",
+            "minimum": 1
+          }
+        },
+        "route": {
+          "enum": [
+            "conflict",
+            "no_process",
+            "unsupported",
+            "ambiguous",
+            "offline",
+            "invalid",
+            "unavailable",
+            "abstain",
+            "low",
+            "candidate"
+          ]
+        },
+        "skill": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "confidence": {
+          "enum": [
+            null,
+            "low",
+            "medium",
+            "high"
+          ]
+        },
+        "reason": {
+          "type": "string",
+          "minLength": 1
+        },
+        "action": {
+          "type": "string",
+          "minLength": 1
+        },
+        "history_n": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "risk_mean": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "minimum": 0,
+          "maximum": 1
+        },
+        "risk_low": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "minimum": 0,
+          "maximum": 1
+        },
+        "risk_high": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "minimum": 0,
+          "maximum": 1
+        },
+        "crosscheck": {
+          "type": [
+            "object",
+            "null"
+          ],
+          "additionalProperties": false,
+          "required": [
+            "basis",
+            "passed",
+            "lines"
+          ],
+          "properties": {
+            "basis": {
+              "enum": [
+                "question",
+                "written",
+                "simplification"
+              ]
+            },
+            "passed": {
+              "type": "array",
+              "minItems": 1,
+              "maxItems": 2,
+              "items": {
+                "type": "boolean"
+              }
+            },
+            "lines": {
+              "type": "array",
+              "maxItems": 2,
+              "items": {
+                "type": "integer",
+                "minimum": 1
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

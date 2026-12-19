@@ -28,7 +28,7 @@ function enableMap(questions, progress) {
         progress ? import('./star-student.mjs') : null
       ]);
       const course = finalsCourse(questions);
-      if (student) course.studentStars = student.studentStars(progress);
+      if (student) course.studentStars = student.studentStars(progress, location.hash === '#growth');
       panel.hidden = false;
       dispose = mountMap(el('star-host'), course);
       audit.inert = true;
@@ -45,12 +45,14 @@ function enableMap(questions, progress) {
     dispose = null;
     panel.hidden = true;
     audit.inert = false;
+    if (location.hash === '#growth') history.replaceState(null, '', location.pathname + location.search);
     open.focus();
   };
 }
 function show(data) {
   if (data.dataset_id === 'finals-public') {
     enableMap(data.questions, data.role === 'student' ? data.star_progress : null);
+    if (data.star_progress && location.hash === '#growth') el('open-map').click();
   }
   const teacher = data.role === 'teacher';
   el('info').textContent = [data.dataset_id, 'v' + data.schema_version,

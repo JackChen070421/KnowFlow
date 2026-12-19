@@ -4,19 +4,52 @@ from collections import Counter, defaultdict
 from statistics import mean
 
 from knowflow.diagnosis.finals.pipeline import attempt_order
-from knowflow.diagnosis.finals.profiles import diagnose
+from knowflow.diagnosis.finals.profiles import diagnose, observations
 from knowflow.diagnosis.finals.steps import assess
 from knowflow.io.finals import records
 
 
-def student_issues(data, sid):
-    """Project only the viewer's formal diagnosis, without serializing a class snapshot."""
+def _signals(rows, issues):
+    """Only direct step observations can change a planet. One vote per operation per event."""
+    categories = {i["skill"]: i["category"] for i in issues}
+    result = {}
+    for skill, entries in observations(rows).items():
+        seen = [(a, o) for a, o in entries if o["verdict"] in ("correct", "error")]
+        if not seen:
+            continue
+        result[skill] = dict(
+            root=seen[0][1]["root_indicator"],
+            category=categories.get(skill, "未发现问题"),
+            ids=[a["record_id"] for a, _ in seen],
+            paths=[
+                dict(record=a["record_id"], question=a["material_id"], target=a["loss_indicator"])
+                for a, o in seen if o["verdict"] == "error"
+            ],
+        )
+    return result
+
+
+def star_diagnosis(data, sid):
+    """Freeze the formal result before separately evaluating any N03 evidence."""
     catalog = {m["material_id"]: m for m in data["materials"]}
     indicators = {i["indicator_id"] for i in data["indicators"]}
-    own = records(data, stage="formal", view="included", student_id=sid)
-    rows = [assess(r, catalog[r["material_id"]]) for r in sorted(own, key=attempt_order)]
+
+    def assess_stage(stage):
+        own = records(data, stage=stage, view="included", student_id=sid)
+        return [assess(r, catalog[r["material_id"]]) for r in sorted(own, key=attempt_order)]
+
+    formal = assess_stage("formal")
+    issues = diagnose(formal, catalog, indicators)
+    first = [a for a in formal if a["node_id"] == "N01"]
+    history = {
+        "first": _signals(first, diagnose(first, catalog, indicators)),
+        "formal": _signals(formal, issues),
+    }
+    if records(data, stage="supplement", view="included", student_id=sid):
+        combined = assess_stage("combined")
+        history["combined"] = _signals(combined, diagnose(combined, catalog, indicators))
     fields = ("root_indicator", "category", "explanation", "action", "evidence_ids")
-    return [{k: issue[k] for k in fields} for issue in diagnose(rows, catalog, indicators)]
+    return dict(issues=[{k: i[k] for k in fields} for i in issues], history=history)
 
 
 def standing(values, sid):

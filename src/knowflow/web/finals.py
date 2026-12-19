@@ -1,7 +1,7 @@
 """Read-only, role-scoped projection. Never serialize the full data bundle."""
 
 from knowflow.io.finals import PUBLIC, records
-from knowflow.web.star_progress import formal_progress, student_issues
+from knowflow.web.star_progress import formal_progress, star_diagnosis
 
 
 def project(data, account):
@@ -38,6 +38,6 @@ def project(data, account):
     if data["dataset_id"] == PUBLIC and account.role == "student" and account.student_id:
         progress = formal_progress(data, account.student_id)
         if progress is not None:
-            progress["issues"] = student_issues(data, account.student_id)
+            progress.update(star_diagnosis(data, account.student_id))
             result["star_progress"] = progress
     return result

@@ -5,6 +5,7 @@ import {runInNewContext} from 'node:vm';
 import {makeTopics,logicRanks,captionLevel,rotateCamera,projectPoint} from '../../src/knowflow/web/static/star-geometry.mjs';
 import {finalsCourse} from '../../src/knowflow/web/static/star-curriculum.mjs';
 import {pointResult,indicatorIssues} from '../../src/knowflow/web/static/star-student.mjs';
+import {ecology,traceRoots} from '../../src/knowflow/web/static/star-growth.mjs';
 import {exercises} from '../../src/knowflow/web/static/star-practice.mjs';
 
 const graph=finalsCourse().curriculum_graph;
@@ -81,4 +82,29 @@ test('finals projection uses only supplied question text and never imports attem
  assert.equal(scoped.questions.Q001,'合成练习');
  assert.deepEqual(Object.keys(finalsCourse().questions),[]);
  assert.equal(scoped.attempts,undefined);
+});
+
+const byId=Object.fromEntries(graph.nodes.map(n=>[n.node_id,n]));
+const example={root:'T01I2',ids:['a','b'],category:'待核实',paths:[
+ {record:'a',question:'Q061',target:'T03I1'},{record:'b',question:'Q055',target:'T02I1'}
+]};
+test('ecology uses observed operations, keeps missing distinct and restores corrected skills',()=>{
+ const point=byId['C-004'],stage={combine:example};
+ assert.equal(ecology(point).key,'unknown');
+ assert.equal(ecology(point,{},true).key,'mist');
+ assert.equal(ecology(point,stage).key,'dry');
+ assert.equal(ecology(byId['C-005'],stage).key,'unknown');
+ assert.equal(ecology(point,{combine:{...example,ids:['one'],paths:[]}}).key,'mist');
+ const fixed={...example,category:'已改正',ids:['a','b','c','d']};
+ assert.equal(ecology(point,{combine:fixed}).key,'alive');
+ assert.equal(ecology(point,{combine:fixed,like:example}).key,'dry');
+ assert.equal(ecology(point,{combine:fixed,like:example}).ids.length,4);
+ assert.equal(ecology(point,stage).key,'dry');
+});
+test('trace only points to steps with direct errors on a related question and matching target',()=>{
+ const node=byId['C-018'];
+ assert.deepEqual(traceRoots(node,{combine:example},byId),[{...example.paths[0],id:'C-004'}]);
+ assert.deepEqual(traceRoots(node,{combine:{...example,category:'已改正'}},byId),[]);
+ assert.deepEqual(traceRoots(byId['C-025'],{combine:example},byId),[]);
+ assert.deepEqual(traceRoots(node,{combine:{...example,root:'T00I1'}},byId),[]);
 });

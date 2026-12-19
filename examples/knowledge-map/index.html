@@ -1642,7 +1642,8 @@ function mountStars(container,root,graph,questions,stories={},appendSources,stud
     ctx.globalAlpha=lum*(relevant?(resolved?.78:.51)*reveal:selectedPoint?.32:.17);
     if(showDetails)line(q.parent,q,rgba(q.color,.36*phase),.62,.06);
     const sz=(resolved?1.38:.74+q.code.charCodeAt(q.code.length-1)%4*.17)*size;
-    star(ctx,q.x,q.y,hover===q?2.6:sz,q.color)
+    const tint=q.parent===selectedPoint&&student?.satellite(q);
+    star(ctx,q.x,q.y,hover===q?3.6:tint?2.8:sz,tint||q.color)
    }
   }
   ctx.globalAlpha=1;
@@ -1657,6 +1658,15 @@ function mountStars(container,root,graph,questions,stories={},appendSources,stud
     const mid=line(a,b,c,em?1.55:.72,a.topic===b.topic?.14:-.09);
     if(!normal)ctx.setLineDash([]);
     if(em&&normal)arrow(mid,b,11,rgba(b.color,.95))
+   }
+  }
+  if(selectedPoint&&student?.growth){
+   const roots=new Set(student.growth.roots.get(selectedPoint).map(path=>stars[path.id]));
+   for(const target of roots){
+    neighbors.add(target);
+    ctx.globalAlpha=phase;ctx.setLineDash([6,5]);
+    const mid=line(selectedPoint,target,'#ffad64',1.8,.19);
+    ctx.setLineDash([]);arrow(mid,target,16,'#ffd696')
    }
   }
   // Switch back to normal compositing so overlapping halos cannot burn out to white.
@@ -1749,7 +1759,7 @@ function mountStars(container,root,graph,questions,stories={},appendSources,stud
   if(!showPoints&&!hover?.topic)return;
   // Reserve space for the luminous centers and other clickable knowledge points.
   for(const p of [course,...topics,...points]){
-   const r=points.includes(p)?8:student&&p!==course?student.planets.topicRadius(p)+4:18;
+   const r=points.includes(p)?(student?.growth?(p===selectedPoint?23:13):8):student&&p!==course?student.planets.topicRadius(p)+4:18;
    boxes.push({l:p.x-r,t:p.y-r,r:p.x+r,b:p.y+r})
   }
   if(showQuestions&&selectedPoint&&$('satellites').checked){
@@ -1761,7 +1771,8 @@ function mountStars(container,root,graph,questions,stories={},appendSources,stud
    const font=W<=620?13:clamp(canvasW*.012,15,18);
    const w=n.title.length*(em?15:font)+(em?(student?86:26):12),h=em?34:font+11;
    const side=n.x>n.topic.x?1:-1,above=n.y<n.topic.y?-1:1;
-   const dy=(em?32:25)*above,dx=side*(w*.5+9);
+   const pad=student?.growth?(em?25:14):9;
+   const dy=(em?23:16)*above+pad*above,dx=side*(w*.5+pad);
    const options=[[0,dy],[dx,0],[0,-dy],[-dx,0],[dx,dy],[-dx,dy],[dx,-dy],[-dx,-dy]];
    if(frozenLabel?.p===n&&em)return place(n,'point bright',frozenLabel.x-n.x,frozenLabel.y-n.y,w,h,true);
    for(const [x,y] of options)if(place(n,em?'point bright':'point expanded',x,y,w,h))return true;
@@ -1997,7 +2008,7 @@ function mountStars(container,root,graph,questions,stories={},appendSources,stud
    if(p.code&&(!$('satellites').checked||view.k<1.55&&p.parent!==active))continue;
    const d=Math.hypot(pt.x-p.x,pt.y-p.y);
    if(p.code&&winner&&!winner.code&&min<=10)continue;
-   const hit=p.code?9:p.topic?15:student&&p!==course?Math.max(23,student.planets.topicRadius(p)+4):23;
+   const hit=p.code?9:p.topic?(student?.growth&&p===active?24:15):student&&p!==course?Math.max(23,student.planets.topicRadius(p)+4):23;
    if(d<hit&&d<min){winner=p;min=d}
   }
   return winner

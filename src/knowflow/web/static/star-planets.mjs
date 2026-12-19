@@ -1,3 +1,5 @@
+import {planetStamp} from './star-life.mjs';
+
 const tau=Math.PI*2,clamp=(n,lo,hi)=>Math.min(hi,Math.max(lo,n));
 function generator(seed){
  return ()=>{seed=(Math.imul(1664525,seed)+1013904223)>>>0;return seed/4294967296}
@@ -61,7 +63,7 @@ function sphereTexture(which){
  g.putImageData(image,0,0);
  return c
 }
-export function createPlanets({topics,ctx,fx,haze,ring,rgba,inFrame,camera,score,learned,reduced,requestTick}){
+export function createPlanets({topics,ctx,fx,haze,ring,rgba,inFrame,camera,score,learned,reduced,requestTick,growth,byId}){
 const globes=topics.map(t=>sphereTexture(Number(t.id.slice(1))));
 function planetRing(g,x,y,r,color,front,tilt){
  g.save();g.translate(x,y);g.rotate(tilt);
@@ -103,6 +105,27 @@ function paintPlanet(t,alpha,lum){
 }
 function paintStar(n,size,lum,alpha,selected,neighbor){
  const {hover}=camera();
+ const state=growth?.current.get(n);
+ if(state){
+  const {x,y}=n,{life,fog,color}=state;
+  const r=(7.6+life*3.1)*size*n.d*(selected?1.68:1);
+  if(!inFrame(n,r*4))return;
+  ctx.save();ctx.globalAlpha=alpha;
+  haze(ctx,x,y,r*3.5,color,(.12+.34*life)*lum);
+  ctx.globalAlpha=alpha*clamp((.72+.28*life)*lum*1.35,.46,1);
+  ctx.drawImage(planetStamp(state),x-r,y-r,2*r,2*r);
+  ctx.globalAlpha=alpha;
+  ring(x,y,r,color,.68,1,0,.88);
+  if(fog>.6){
+   ctx.setLineDash([2,3]);ring(x,y,r+3,color,.63,1,0,1);ctx.setLineDash([])
+  }
+  if(selected||neighbor||hover===n)ring(x,y,r+6,n.color,.87,1,0,1);
+  if(state.corrected&&state.key==='alive'){
+   const a=reduced||!byId('motion').checked?0:.22;
+   flareShape(ctx,x+r*.74,y-r*.72,r*.65,a)
+  }
+  ctx.restore();return
+ }
  const on=learned(n),v=Math.max(on?.8:0,score(n)/100);
  const r=(1.86+v*v*3.8+(on?.72:0))*size*n.d*(selected?1.32:1);
  if(!inFrame(n,50))return;
@@ -134,7 +157,7 @@ function flareShape(g,x,y,r,rotation){
 // A single local flare, then a pulse travels along the existing topic branch.
 let burst=null;
 function lightUp(p){
- if(reduced||camera().mode!=='sky')return;
+ if(reduced||!byId('motion').checked||camera().mode!=='sky')return;
  burst={p,start:performance.now()};
  requestTick()
 }

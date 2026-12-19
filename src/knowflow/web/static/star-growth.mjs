@@ -5,7 +5,7 @@ import {worldView} from './star-life.mjs';
 const skills={
  model:1,unit:1,like:4,combine:4,bracket:5,distribute:5,copy:6,explain:7,
  transfer:10,denominator:10,check:10,back:12,check_system:12,substitute:13,
- eliminate:14,system:15,check_model:15,flip:17,positive:17,numberline:19,
+ eliminate:14,system:15,check_model:15,flip:17,positive:17,negate:17,numberline:19,
  join:20,endpoint:20,constraint:21,meaning:21,addition:22,minus:23,
  product:25,quotient:26,power:27,precedence:28
 };

@@ -3,9 +3,8 @@
 from collections import Counter, defaultdict
 from statistics import mean
 
-from knowflow.diagnosis.finals.pipeline import attempt_order
+from knowflow.diagnosis.finals.pipeline import assess_attempts
 from knowflow.diagnosis.finals.profiles import diagnose, observations
-from knowflow.diagnosis.finals.steps import assess
 from knowflow.io.finals import records
 
 
@@ -36,7 +35,7 @@ def star_diagnosis(data, sid):
 
     def assess_stage(stage):
         own = records(data, stage=stage, view="included", student_id=sid)
-        return [assess(r, catalog[r["material_id"]]) for r in sorted(own, key=attempt_order)]
+        return assess_attempts(own, catalog)
 
     formal = assess_stage("formal")
     issues = diagnose(formal, catalog, indicators)

@@ -9,6 +9,12 @@
 
 第一阶段交付清洗、标准化和双端只读核查。开发批 `finals-public` 为默认，独立评测用 `finals-eval`。旧版知识图谱、画像、推荐和反馈仅用于回放。新数据不参与旧模型计算。
 
+### 任务 2 学情诊断与复核
+
+完成本机数据校验后，运行 `python scripts/diagnose_finals.py` 生成正式画像、补充对照、逐题核查与操作风险报告。加 `--verify` 可复算核对。运行 `python scripts/review_finals_steps.py` 可离线复核待查评分点。详见[任务 2 说明](schemas/finals/diagnosis.md)。
+
+学生星图与报告共用作答排序和同题重做识别。风险估计和模型复核意见仅供核查，不参与星球点亮、正式诊断或成绩计算。
+
 ### 数学知识星图
 
 在 `finals-public` 作答核查页，学生点击「我的知识星图」，教师点击「数学知识星图」。星图含 4 个主题、28 个知识点和 76 个题号，只使用当前账号已能查看的题干。点击「返回作答核查」可继续之前的筛选。`finals-eval` 不启用公开批次星图。教学关系待教师复核，不参与诊断和推荐。
@@ -88,6 +94,8 @@ KnowFlow 把课程材料、题目、学生作答记录，变成三样可核对�
 实现：`src/knowflow/web/learning.py` / `learning_math.py` / `learning_probes.py`，界面 `static/learning.js` / `learning.css`；契约见 `schemas/learning.md` 和 `schemas/output/learning_state.schema.json`。
 
 ### 启动与已有功能
+
+启动方式见 [`scripts/start_dashboard.ps1`](scripts/start_dashboard.ps1) 与「快速开始」；以下按模块说明当前已经实现的功能与操作入口。
 
 ### 个人地图与变式训练
 
@@ -231,7 +239,7 @@ data/raw → 适配层(io) → data/interim → knowledge → diagnosis → reco
 
 | 脚本 | 作用 | 成功标志 |
 |---|---|---|
-| `scripts/check_contracts.py` | 必需目录/文件、schema 解析与 `$id` 唯一、`data/raw` 与 `data/interim` 下的文件**必须被 Git 忽略**、`.gitignore` 规则 | `OK (24 schemas)` |
+| `scripts/check_contracts.py` | 必需目录/文件、schema 解析与 `$id` 唯一、受限目录（raw/interim/reviews/progress/feedback/auth/learning/training）下的文件**必须被 Git 忽略**、`.gitignore` 规则 | `OK (27 schemas)` |
 | `scripts/check_examples.py` | `examples/synthetic/input/` 10 张 CSV 的表头、必填、类型、主键、逐行 schema | `OK (10 tables)` |
 | `scripts/validate_outputs.py` | 一份 JSON 对一份 schema | `OK (0 errors)` |
 | `scripts/ingest_raw.py` | 官方材料落地 + `sha256`/行数指纹；`--check` 对照入库的 `data/manifests/*.structure.json` 自检；`--export-structure` 重新钉指纹 | `INGEST OK` / `CHECK OK` |
@@ -258,6 +266,9 @@ KnowFlow/
 ├─ data/reviews/<dataset_id>/ # 本机人工复核账本，gitignore
 ├─ data/progress/<dataset_id>/ # 本机学习路径进度事件，gitignore
 ├─ data/feedback/<dataset_id>/ # 本机教学反馈与补充证据，gitignore
+├─ data/auth/                # 本机账号（scrypt 哈希），gitignore
+├─ data/learning/<dataset_id>/ # 学生学习空间记录，gitignore
+├─ data/training/<dataset_id>/ # 变式训练试卷与扫描，gitignore
 └─ .github/                 # CI + PR 模板
 ```
 
@@ -558,8 +569,9 @@ uv run python -m knowflow.cli explain --student S001 --knowledge-id K-07
 |---|---|---|
 | `io` | pandas | 可选：当前 io 层用标准库 `csv`，不依赖 pandas |
 | `stats` | numpy, scipy | 可选统计库；**当前诊断不依赖**（Beta 用纯 Python 实现） |
-| `llm` | openai | 任务3 的 LLM 文字层（默认关闭；`--llm` / `explain` 才需要） |
-| `app` | streamlit, plotly | 演示界面 |
+| `llm` | 无第三方 SDK | 已弃用的空 extra；`llm/client.py` 用标准库直连 OpenAI 兼容接口 |
+| `training` | reportlab, pillow, pymupdf | 变式试卷导出 PDF、扫描入库与预览（缺失时相关接口报错，不影响其他页面） |
+| `app` | streamlit, plotly | 历史预留的旧版仪表盘依赖，当前 Web 界面不依赖 |
 | `dev` | pytest, ruff, mypy, pre-commit | 开发与 CI |
 
 Linux / macOS：

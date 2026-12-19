@@ -85,6 +85,13 @@ test('finals projection uses only supplied question text and never imports attem
 });
 
 const byId=Object.fromEntries(graph.nodes.map(n=>[n.node_id,n]));
+test('opposite-number comparisons count only toward inequality properties',()=>{
+ const path={record:'a',question:'Q042',target:'T03I1'};
+ const stage={negate:{root:'T03I1',ids:['a'],category:'待核实',paths:[path]}};
+ assert.deepEqual(ecology(byId['C-017'],stage).ids,['a']);
+ assert.deepEqual(ecology(byId['C-018'],stage).ids,[]);
+ assert.deepEqual(traceRoots(byId['C-018'],stage,byId),[{...path,id:'C-017'}]);
+});
 const example={root:'T01I2',ids:['a','b'],category:'待核实',paths:[
  {record:'a',question:'Q061',target:'T03I1'},{record:'b',question:'Q055',target:'T02I1'}
 ]};

@@ -129,6 +129,21 @@ def test_star_issues_match_only_the_viewers_formal_diagnosis():
     assert star_diagnosis(data, "C")["issues"] == []
 
 
+def test_star_explains_repeated_formal_items_like_the_report():
+    from knowflow.web.star_progress import star_diagnosis
+
+    data = fixture()
+    data["attempts"].append(dict(data["attempts"][0], node_id="N01", record_id="Earlier"))
+    data["attempts"].reverse()
+    expected = analyze(data)["formal"]["students"][0]["issues"]
+    issue = next(i for i in expected if i["skill"] == "quotient")
+    assert issue["repeat_ids"] == ["E0"]
+    star = star_diagnosis(data, "A")
+    assert star["history"]["first"]["quotient"]["ids"] == ["Earlier"]
+    assert star["history"]["formal"]["quotient"]["ids"] == ["Earlier", "E0"]
+    assert [i["explanation"] for i in star["issues"]] == [i["explanation"] for i in expected]
+
+
 def test_no_lookahead_and_replay(tmp_path):
     data = fixture()
     result = analyze(data)

@@ -16,7 +16,11 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 
-from knowflow.contracts import check_repo, iter_schema_paths  # noqa: E402
+from knowflow.contracts import (  # noqa: E402
+    RESTRICTED_DIRS,
+    check_repo,
+    iter_schema_paths,
+)
 from knowflow.knowledge.graph import graph_warnings, load_graph, validate_graph  # noqa: E402
 
 
@@ -41,10 +45,7 @@ def main() -> int:
     print(f"KnowFlow contract check: OK ({schema_count} schemas)")
     print("  - required directories/files present")
     print("  - schemas parse and $id values are unique")
-    print(
-        "  - files under data/raw, data/interim, data/reviews, data/progress and "
-        "data/feedback are git-ignored (never committed)"
-    )
+    print("  - files under " + ", ".join(RESTRICTED_DIRS) + " are git-ignored (never committed)")
     print(
         "  - curriculum graph structure validated "
         f"({graph['counts']['node_count']} nodes / {graph['counts']['edge_count']} edges)"

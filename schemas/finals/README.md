@@ -1,5 +1,7 @@
 # 决赛数据接口 · 2.0.0
 
+下游任务 2 见 [诊断接口与运行步骤](diagnosis.md)。在数据核验后运行 `python scripts/diagnose_finals.py`，加 `--verify` 复算核对。
+
 每批一个 data/interim/<dataset_id>/dataset.json。UTF-8、稳定排序、原子发布。finals-public 为开发批，finals-eval 为独立评测批。文件含原始学情，按受限材料管理。六个输入表的相对路径、SHA-256 和逻辑行数随包保存。编号保留完整前缀，所有引用限定在同批次。
 
 | 集合 | 键 | 用途 |

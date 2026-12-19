@@ -2,6 +2,8 @@
 
 总决赛入口为 [canonical 2.0.0](finals/README.md) 与 [机器契约](finals/dataset.schema.json)。独立命名空间，原生编号只在 dataset_id 内唯一。正式测验与补充作答分开取数。下游禁止使用目录最新时间、旧版编号偏移或旧画像推断当前批次。每次改动先更新契约与合成用例，再运行构建、重算及隔离检查。
 
+任务 2 在独立的 [诊断契约](finals/diagnosis.schema.json) 中消费 canonical 2.0.0。正式快照和补充后快照分别生成。输入、批次与步骤分类见 [任务 2 接口](finals/diagnosis.md)。不改变数据层或企业赛字段。
+
 ## 企业赛归档（contract v0.10；输入表 canonical v0.4.0）
 
 以下仅适用于 official-v1。

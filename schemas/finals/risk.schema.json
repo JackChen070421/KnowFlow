@@ -1,0 +1,588 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://knowflow.local/schemas/finals/risk.schema.json",
+  "title": "决赛任务 2 · 操作错误风险与阈值敏感性",
+  "description": "只读消费同一批次、同一阶段的诊断 1.1.0。估计可观察操作的错误风险，核查重做权重、分类阈值和时间回测。",
+  "type": "object",
+  "properties": {
+    "version": {
+      "const": "1.0.0"
+    },
+    "diagnosis_version": {
+      "const": "1.1.0"
+    },
+    "dataset_id": {
+      "enum": [
+        "finals-public",
+        "finals-eval"
+      ]
+    },
+    "stage": {
+      "enum": [
+        "formal",
+        "combined"
+      ]
+    },
+    "settings": {
+      "type": "object",
+      "properties": {
+        "prior": {
+          "const": [
+            1,
+            1
+          ]
+        },
+        "weights": {
+          "type": "object",
+          "properties": {
+            "first": {
+              "const": 1
+            },
+            "cross_node": {
+              "const": 0.5
+            },
+            "same_node": {
+              "const": 0.25
+            }
+          },
+          "required": [
+            "first",
+            "cross_node",
+            "same_node"
+          ],
+          "additionalProperties": false
+        },
+        "repeat_sweep": {
+          "const": [
+            0,
+            0.25,
+            0.5,
+            0.75,
+            1
+          ]
+        }
+      },
+      "required": [
+        "prior",
+        "weights",
+        "repeat_sweep"
+      ],
+      "additionalProperties": false
+    },
+    "estimates": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/estimate"
+      },
+      "minItems": 0
+    },
+    "scenarios": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/scenario"
+      },
+      "minItems": 18,
+      "maxItems": 18
+    },
+    "backtest": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/backtest"
+      },
+      "minItems": 1,
+      "maxItems": 2
+    }
+  },
+  "required": [
+    "version",
+    "diagnosis_version",
+    "dataset_id",
+    "stage",
+    "settings",
+    "estimates",
+    "scenarios",
+    "backtest"
+  ],
+  "additionalProperties": false,
+  "$defs": {
+    "posterior": {
+      "type": "object",
+      "properties": {
+        "alpha": {
+          "type": "number",
+          "minimum": 0
+        },
+        "beta": {
+          "type": "number",
+          "minimum": 0
+        },
+        "mean": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "interval90": {
+          "type": "array",
+          "items": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1
+          },
+          "minItems": 2,
+          "maxItems": 2
+        },
+        "probability_above_half": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        }
+      },
+      "required": [
+        "alpha",
+        "beta",
+        "mean",
+        "interval90",
+        "probability_above_half"
+      ],
+      "additionalProperties": false
+    },
+    "stats": {
+      "type": "object",
+      "properties": {
+        "opportunities": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "errors": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "distinct_items": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "repeat_count": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "weighted_opportunities": {
+          "type": "number",
+          "minimum": 0
+        },
+        "weighted_errors": {
+          "type": "number",
+          "minimum": 0
+        },
+        "equal": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/posterior"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "weighted": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/posterior"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "opportunities",
+        "errors",
+        "distinct_items",
+        "repeat_count",
+        "weighted_opportunities",
+        "weighted_errors",
+        "equal",
+        "weighted"
+      ],
+      "additionalProperties": false
+    },
+    "evidence": {
+      "type": "object",
+      "properties": {
+        "record_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "node_id": {
+          "enum": [
+            "N01",
+            "N02",
+            "N03"
+          ]
+        },
+        "material_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "verdict": {
+          "enum": [
+            "correct",
+            "error"
+          ]
+        },
+        "kind": {
+          "enum": [
+            "first",
+            "cross_node",
+            "same_node"
+          ]
+        },
+        "weight": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        }
+      },
+      "required": [
+        "record_id",
+        "node_id",
+        "material_id",
+        "verdict",
+        "kind",
+        "weight"
+      ],
+      "additionalProperties": false
+    },
+    "sensitivity": {
+      "type": "object",
+      "properties": {
+        "status": {
+          "enum": [
+            "tested",
+            "no_observation",
+            "no_error",
+            "one_observation",
+            "corrected"
+          ]
+        },
+        "agreement": {
+          "anyOf": [
+            {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 1
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "counts": {
+          "type": "object",
+          "propertyNames": {
+            "enum": [
+              "持续存在",
+              "偶发",
+              "已改正",
+              "待核实",
+              "无法判断",
+              "未发现问题"
+            ]
+          },
+          "additionalProperties": {
+            "type": "integer",
+            "minimum": 0
+          }
+        }
+      },
+      "required": [
+        "status",
+        "agreement",
+        "counts"
+      ],
+      "additionalProperties": false
+    },
+    "estimate": {
+      "type": "object",
+      "properties": {
+        "student_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "skill": {
+          "type": "string",
+          "minLength": 1
+        },
+        "root_indicator": {
+          "type": "string",
+          "minLength": 1
+        },
+        "category": {
+          "enum": [
+            "持续存在",
+            "偶发",
+            "已改正",
+            "待核实",
+            "无法判断",
+            "未发现问题"
+          ]
+        },
+        "in_diagnosis": {
+          "type": "boolean"
+        },
+        "summary": {
+          "$ref": "#/$defs/stats"
+        },
+        "by_node": {
+          "type": "object",
+          "propertyNames": {
+            "enum": [
+              "N01",
+              "N02",
+              "N03"
+            ]
+          },
+          "additionalProperties": {
+            "$ref": "#/$defs/stats"
+          }
+        },
+        "evidence": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/evidence"
+          },
+          "minItems": 0
+        },
+        "sensitivity": {
+          "$ref": "#/$defs/sensitivity"
+        },
+        "repeat_sweep": {
+          "type": "array",
+          "items": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 1
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "minItems": 5,
+          "maxItems": 5
+        }
+      },
+      "required": [
+        "student_id",
+        "skill",
+        "root_indicator",
+        "category",
+        "in_diagnosis",
+        "summary",
+        "by_node",
+        "evidence",
+        "sensitivity",
+        "repeat_sweep"
+      ],
+      "additionalProperties": false
+    },
+    "scenario": {
+      "type": "object",
+      "properties": {
+        "minimum": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "error_percent": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "recent": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "changed": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "categories": {
+          "type": "object",
+          "propertyNames": {
+            "enum": [
+              "持续存在",
+              "偶发",
+              "已改正",
+              "待核实",
+              "无法判断",
+              "未发现问题"
+            ]
+          },
+          "additionalProperties": {
+            "type": "integer",
+            "minimum": 0
+          }
+        }
+      },
+      "required": [
+        "minimum",
+        "error_percent",
+        "recent",
+        "changed",
+        "categories"
+      ],
+      "additionalProperties": false
+    },
+    "backtest": {
+      "type": "object",
+      "properties": {
+        "node_id": {
+          "enum": [
+            "N01",
+            "N02",
+            "N03"
+          ]
+        },
+        "observed": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "eligible": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "students": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "errors": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "repeat_history": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "raw": {
+          "anyOf": [
+            {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 1
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "equal": {
+          "anyOf": [
+            {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 1
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "weighted": {
+          "anyOf": [
+            {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 1
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "repeat_equal": {
+          "anyOf": [
+            {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 1
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "repeat_weighted": {
+          "anyOf": [
+            {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 1
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "peer_covered": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "peer_only": {
+          "anyOf": [
+            {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 1
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "peer_equal": {
+          "anyOf": [
+            {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 1
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "peer_weighted": {
+          "anyOf": [
+            {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 1
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "node_id",
+        "observed",
+        "eligible",
+        "students",
+        "errors",
+        "repeat_history",
+        "raw",
+        "equal",
+        "weighted",
+        "repeat_equal",
+        "repeat_weighted",
+        "peer_covered",
+        "peer_only",
+        "peer_equal",
+        "peer_weighted"
+      ],
+      "additionalProperties": false
+    }
+  }
+}

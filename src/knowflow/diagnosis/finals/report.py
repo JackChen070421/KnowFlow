@@ -24,12 +24,14 @@ def report(result):
         "## 数据处理与判断边界",
         "",
     ]
+    repeats = result["combined"]["quality"]["repeat_counts"]
     for name in ("formal", "supplement"):
+        repeated = repeats["N03"] if name == "supplement" else repeats["N01"] + repeats["N02"]
         q = result["combined"]["quality"][name]
         lines.append(
             f"- {name}　原始 {q.get('rows', 0)} 条，旧版本 {q.get('superseded', 0)} 条，"
             f"隔离 {q.get('quarantined', 0)} 条，待评分 {q.get('pending', 0)} 条，未作答 {q.get('not_attempted', 0)} 条，"
-            f"纳入 {q.get('included', 0)} 条，跨阶段同题重做 {q.get('repeats', 0)} 条。"
+            f"纳入 {q.get('included', 0)} 条，其中再次作答同题 {repeated} 条。"
         )
     for a in result["combined"]["quality"]["audit"]:
         if a["decision"] == "quarantined":
@@ -50,7 +52,13 @@ def report(result):
             "",
             "、".join(f"{k} {v} 条" for k, v in sorted(counts.items())) or "未发现问题",
         ]
-    lines += ["", "## 同分或近分案例候选", ""]
+    lines += [
+        "",
+        "见 [逐题核查](逐题核查.csv) 与 [待复核明细](待复核明细.csv)。重做按同一学生此前有效的同题记录标记，不能证明新题迁移。题级失分数仅列在该题第一行。",
+        "",
+        "## 同分或近分案例候选",
+        "",
+    ]
     for p in f["pairs"][:3]:
         lines.append(
             f"### {p['node_id']} · {p['theme_id']} · "
@@ -127,9 +135,10 @@ def report(result):
     for c in changes:
         if c["after"]:
             label = SKILLS[c["skill"]].label if c["skill"] in SKILLS else c["skill"]
+            extra = c["counts"]["supplement"]
             lines.append(
                 f"| {c['student_id']} | {label} | {c['before']} | {c['after']} | {c['change']} | "
-                f"{'、'.join(c['added_ids']) or '无同类新记录'} | {c['action_after']} |"
+                f"新增{extra['opportunities']}次、错{extra['errors']}次。{'、'.join(c['added_ids']) or '无同类新记录'} | {c['action_after']} |"
             )
     lines += [
         "",

@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Validate the synthetic CSV tables against the row schemas.
-读 8 张合成 CSV，检查表头、类型、必填、主键唯一，并逐行过 schema
+读 10 张合成 CSV，检查表头、类型、必填、主键唯一，并逐行过 schema
 This is a lightweight M0/M1 bridge: it checks headers, required columns,
 primary-key uniqueness and typed row validation. Full foreign-key/coverage
 checks (G2) arrive with the validator in M3.

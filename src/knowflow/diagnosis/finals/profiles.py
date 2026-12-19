@@ -3,11 +3,14 @@
 from collections import Counter, defaultdict
 from itertools import combinations
 
+from .catalog import RANK
 from .skills import BOOKS, SKILLS, definition
 
 
-def classify(nodes):
+def classify(nodes, *, minimum=3, error_percent=50, recent=1):
     """Ordered (node_id, is_error) observations, excluding indirect evidence."""
+    if minimum < 2 or not 0 <= error_percent <= 100 or recent < 1:
+        raise ValueError("invalid classification parameters")
     if not nodes:
         return "无法判断"
     errors = sum(bad for _, bad in nodes)
@@ -18,8 +21,12 @@ def classify(nodes):
     prior = Counter(n for n, bad in nodes if n != last and bad)
     if max(prior.values(), default=0) >= 2 and len(latest) >= 2 and not any(latest):
         return "已改正"
-    if len(nodes) >= 3:
-        if errors * 2 > len(nodes) and nodes[-1][1]:
+    if len(nodes) >= minimum:
+        if (
+            100 * errors > error_percent * len(nodes)
+            and len(nodes) >= recent
+            and all(bad for _, bad in nodes[-recent:])
+        ):
             return "持续存在"
         if errors == 1:
             return "偶发"
@@ -58,13 +65,12 @@ def summary(rows, indicators, nodes):
 
 def observations(rows):
     """Deduplicate repeated mentions in one process, retaining the strongest observation."""
-    ranked = {"error": 3, "correct": 2, "indirect": 1, "unresolved": 0}
     buckets = defaultdict(list)
     for a in rows:
         by_skill = {}
         for o in a["observations"]:
             skill = o["skill"]
-            if skill not in by_skill or ranked[o["verdict"]] > ranked[by_skill[skill]["verdict"]]:
+            if skill not in by_skill or RANK[o["verdict"]] > RANK[by_skill[skill]["verdict"]]:
                 by_skill[skill] = o
         for skill, o in by_skill.items():
             buckets[skill].append((a, o))
@@ -178,15 +184,25 @@ def issue(skill, entries, rows, materials, context=()):
     ids, alt = crosscheck(skill, rows)
     label = spec.label
     text = f"{label}。可观察{len(seen)}次，错{len(wrong)}次。"
+    if wrong and all(not o["line"] for _, o in seen if o["verdict"] == "error"):
+        text += "仅核对单项作答结果，未推断中间过程。"
     if not wrong:
         text = "待查项目为" + text
     if hints:
         text += f"另有{len(hints)}次仅能定位失分或疑点，不计为已证实步骤错误。"
-    repeated = sum("repeat_item" in a["flags"] for a, _ in seen)
+    repeat_ids = [a["record_id"] for a, _ in seen if a.get("repeat_of")]
+    distinct = len({a["material_id"] for a, _ in seen})
+    repeated = len(repeat_ids)
     if repeated:
-        text += f"其中{repeated}次为同题重做。"
+        text += f"涉及{distinct}道不同题，其中{repeated}次为同题重做。"
+        if status == "已改正" and all(
+            a.get("repeat_of") for a, _ in seen if a["node_id"] == seen[-1][0]["node_id"]
+        ):
+            text += "最近节点仅在原题上改正，尚需新题验证。"
+    if ids:
+        text += f"对照操作涉及{len(ids)}条记录，可与上述记录重合。"
     if context:
-        text += "当前记录未覆盖可独立判断的该步骤。"
+        text += f"{len(context)}条背景记录未提供可独立判断的该步骤。"
     if carried := sum(len(a["carried"]) for a in wrong if len(a["direct"]) == 1):
         text += f"另有{carried}个后续评分点连带失分。"
     loss = sorted({a["loss_indicator"] for a in wrong + hints if a["score"] < a["possible"]})
@@ -201,6 +217,11 @@ def issue(skill, entries, rows, materials, context=()):
         errors=len(wrong),
         by_node=by_node,
         error_ids=[a["record_id"] for a in wrong],
+        correct_ids=[a["record_id"] for a, o in seen if o["verdict"] == "correct"],
+        hint_ids=[a["record_id"] for a in hints],
+        context_ids=list(context),
+        distinct_items=distinct,
+        repeat_ids=repeat_ids,
         paths=[trace_path(a, o, materials) for a, o in seen if o["verdict"] == "error"],
         evidence_ids=evidence,
         support_ids=ids,

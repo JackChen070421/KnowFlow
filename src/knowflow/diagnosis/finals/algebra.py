@@ -11,7 +11,88 @@ REL = r"[=<>≤≥]"
 
 
 def compact(s):
-    return re.sub(r"\s+", "", s).replace("−", "-").replace(">=", "≥").replace("<=", "≤")
+    table = str.maketrans("−－＋＝（）＜＞·⋅＊*：；", "--+=()<>××××:;")
+    return re.sub(r"\s+", "", s.translate(table)).replace(">=", "≥").replace("<=", "≤")
+
+
+def line_text(raw):
+    """Strip layout, not algebra. Preserve one output per original process line."""
+    s = raw.strip()
+    s = re.sub(
+        r"^(?:\d{1,2}[.．](?!\d)|\d{1,2}、|第[一二三四五六七八九十\d]+步[：:、，,]?|(?:[（(]\d{1,2}[)）]|[①-⑩])(?![×÷*/]))\s*",
+        "",
+        s,
+    )
+    s = compact(s).replace("求和", "相加").replace("作差", "相减")
+    s = re.sub(
+        r"^(?:(?:所以|因此|故|∴|于是|解答?|得|整理得|化简可得|去括号得|移项得|合并得)[,:，]*)+",
+        "",
+        s,
+    )
+    return re.sub(r"([,，;:])(?:所以|因此|∴|故)(?=[-0-9xy])", r"\1", s)
+
+
+def first_relation(text):
+    m = re.search(rf"({SIDE})({REL})({SIDE})", compact(text))
+    return m[0] if m else ""
+
+
+def movement(before, after):
+    """Check a change of sides separately from collecting terms.
+
+    Return None for scaling, an unsupported form, or a numerical slip
+    not explained by a sign change. A matching solution alone isn't proof.
+    """
+    a, b = parse(before), parse(after)
+    if not a or not b or a.op != b.op:
+        return None
+    left, right = before.split(a.op)
+    x, y = after.split(b.op)
+    if not a.coefficient or vector(x)[-1] or vector(y)[0]:
+        return None
+    constant = vector(left)[-1]
+    coeff = vector(right)[0]
+    if not (constant or coeff):
+        return None
+    if a.coefficient == b.coefficient and a.rhs == b.rhs:
+        return False
+    # A coefficient error in an independent combination can coexist with
+    # a correct, explicitly written transfer of constants.
+    if constant and not coeff and a.rhs == b.rhs and re.search(r"\d[+-]", y):
+        return False
+    if a.coefficient == b.coefficient and constant and b.rhs == a.rhs + 2 * constant:
+        return True
+    if a.rhs == b.rhs and coeff and b.coefficient == a.coefficient + 2 * coeff:
+        return True
+    return None
+
+
+def positive_expansions(source, lines):
+    """Verify both products of each positive k(ax+b), including an omitted factor."""
+    for m in re.finditer(
+        r"(?<![\dxab-])(\d{1,5})\((\d{0,5})([ax])([+-])(\d{0,5})(b?)\)", compact(source)
+    ):
+        k, a, x, sign, b, y = m.groups()
+        if not b and not y:
+            continue
+        k = int(k)
+        if k < 2:
+            continue
+        head = str(k * int(a or 1)) + x
+        tail = str(k * int(b or 1)) + y
+        original = (a + x, (b or "") + y)
+        for pos, line in enumerate(lines, 1):
+            for left, right, bad in [
+                (head, tail, False),
+                (head, original[1], True),
+                (original[0], tail, True),
+            ]:
+                if re.search(r"(?<![\d-])" + re.escape(left + sign + right) + r"(?![\dxab])", line):
+                    yield pos, bad
+                    break
+            else:
+                continue
+            break
 
 
 def vector(expr):
@@ -85,16 +166,17 @@ def expanded(sources, lines):
 
 def divisions(text):
     """Recover the actual divisor from the preceding line, including an earlier slip."""
-    pattern = (
-        rf"(?<![\dx])(-?\d*)x({REL})([+-]?\d+(?:/\d+)?)[,，;；。|]*x({REL})([+-]?\d+(?:/\d+)?)"
-    )
+    pattern = rf"(?:^|[|,:，;。得])(-?\d*)x({REL})([+-]?\d+(?:/\d+)?(?:[+-]\d+){{0,8}})[,，;；。|]+x({REL})([+-]?\d+(?:/\d+)?)(?![\d/+.\-])"
     for match in re.finditer(pattern, text):
         a, op, b, last, result = match.groups()
         if not a or max(map(len, (a, b, result))) > 30 or (op == "=") != (last == "="):
             continue
         try:
             divisor = int("-1" if a == "-" else a)
-            correct = Fraction(b) / divisor
+            amounts = vector(b)
+            if not amounts:
+                continue
+            correct = amounts[-1] / divisor
             actual = Fraction(result)
         except (ValueError, ZeroDivisionError):
             continue

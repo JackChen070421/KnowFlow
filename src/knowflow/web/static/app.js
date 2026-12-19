@@ -1,5 +1,6 @@
 import {describe, distribution, aggregateRecords, topics} from './analytics.mjs';
 import { mountMap } from './knowledge-map.js';
+import { studentStars } from './star-student.mjs';
 import { openTraining } from './training.js';
 import { mountLearning, learningRequest } from './learning.js';
 import { renderAdviceSummary } from './advice-summary.mjs';
@@ -1673,7 +1674,11 @@ function render() {
   const map = $('#app [data-interactive-map]');
   if(map&&state.view==='course')map.setAttribute('workspace','');
   if(map && state.focus) map.dataset.focus = state.focus;
-  unmountMap = map ? mountMap(map, kb, openKnowledge, map.dataset.personal ? currentProfile() : null, trainingData) : null;
+  const mapProfile = map?.dataset.personal ? currentProfile() : null;
+  const mapCourse = mapProfile ? {...kb, studentStars:studentStars({
+    student_id: mapProfile.student_id, profile: mapProfile, ranks: D.star_standings?.[state.node] || {}
+  })} : kb;
+  unmountMap = map ? mountMap(map, mapCourse, openKnowledge, mapProfile, trainingData) : null;
   const learningRoot = $('#learning-root');
   unmountLearning = learningRoot ? mountLearning(learningRoot, {student:state.student, node:state.node, knowledge:kb,
     onMap:focus => navigate({view:'course',focus})}) : null;

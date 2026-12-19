@@ -23,6 +23,7 @@ from knowflow.llm.settings_store import read_llm_settings, save_llm_settings, te
 from knowflow.web.auth import COOKIE_NAME, Account, AuthStore
 from knowflow.web.data import read_json
 from knowflow.web.learning import LearningStore
+from knowflow.web.star_progress import replay_standings
 from knowflow.web.training import TrainingStore
 
 STATIC = Path(__file__).with_name("static")
@@ -32,6 +33,16 @@ ASSETS = {
     "/login.js": "text/javascript",
     "/charts.js": "text/javascript",
     "/knowledge-map.js": "text/javascript",
+    "/star-map.mjs": "text/javascript",
+    "/star-geometry.mjs": "text/javascript",
+    "/star-curriculum.mjs": "text/javascript",
+    "/star-template.mjs": "text/javascript",
+    "/star-student.mjs": "text/javascript",
+    "/star-planets.mjs": "text/javascript",
+    "/star-life.mjs": "text/javascript",
+    "/star-growth.mjs": "text/javascript",
+    "/star-practice.mjs": "text/javascript",
+    "/star-student.css": "text/css",
     "/course-stories.mjs": "text/javascript",
     "/analytics.mjs": "text/javascript",
     "/explore-labs.mjs": "text/javascript",
@@ -85,6 +96,7 @@ def scope_snapshot(snapshot: dict, account: Account) -> dict:
     if account.role != "student":
         return scoped
     sid = account.student_id
+    scoped["star_standings"] = replay_standings(snapshot, sid)
     scoped["students"] = [s for s in snapshot["students"] if s["student_id"] == sid]
     for key in ("profiles", "recommendations", "stats"):
         scoped[key] = {

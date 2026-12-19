@@ -71,9 +71,36 @@ REQUIRED_FILES: tuple[str, ...] = (
     "knowledge/README.md",
 )
 
+# A distribution package ships the runtime only: no AGENT/shortcuts/tests/CI.
+# ``check`` adapts to that shape instead of listing every development file as
+# missing, while a real checkout (with AGENT.md) keeps the full gate.
+RUNTIME_DIRS: tuple[str, ...] = (
+    "src/knowflow",
+    "schemas",
+    "knowledge",
+    "scripts",
+    "data/raw",
+)
+
+RUNTIME_FILES: tuple[str, ...] = (
+    "README.md",
+    "pyproject.toml",
+    ".env.example",
+    "start-dashboard.cmd",
+    "knowledge/curriculum_graph.json",
+    "data/README.md",
+    "data/manifests/official-v1.structure.json",
+)
+
 GITIGNORE_MARKERS: tuple[str, ...] = (
     "data/raw/",
     "data/interim/",
+    "data/reviews/",
+    "data/progress/",
+    "data/feedback/",
+    "data/auth/",
+    "data/learning/",
+    "data/training/",
     ".env",
     "*.csv",
     "*.xlsx",
@@ -87,24 +114,40 @@ RESTRICTED_DIRS: tuple[str, ...] = (
     "data/reviews",
     "data/progress",
     "data/feedback",
+    # Local accounts, formative-learning notes and generated papers carry
+    # student-level data; they must never be committed even though they live
+    # under data/.
+    "data/auth",
+    "data/learning",
+    "data/training",
 )
 ALLOWED_RESTRICTED_FILES = {".gitkeep", "README.md"}
 
 
 def repo_root(start: Path | None = None) -> Path:
-    """Find the KnowFlow repository root by walking up from *start*."""
+    """Find the project root by walking up from *start*.
+
+    A development checkout is marked by ``AGENT.md`` next to ``pyproject.toml``.
+    The delivery package intentionally ships without the collaboration docs, so
+    the source tree plus the runtime ``schemas/`` directory are accepted as the
+    same root; otherwise every packaged copy would fail to start.
+    """
 
     current = (start or Path(__file__)).resolve()
     if current.is_file():
         current = current.parent
     for parent in (current, *current.parents):
-        if (parent / "pyproject.toml").is_file() and (
-            (parent / "AGENT.md").is_file() or (parent / "AGENTS.md").is_file()
-        ):
+        if not (parent / "pyproject.toml").is_file():
+            continue
+        if (parent / "AGENT.md").is_file() or (parent / "AGENTS.md").is_file():
+            return parent
+        if (parent / "src" / "knowflow" / "__init__.py").is_file() and (
+            parent / "schemas"
+        ).is_dir():
             return parent
     raise FileNotFoundError(
-        "Could not locate the KnowFlow repository root "
-        "(expected pyproject.toml and AGENT.md)."
+        "Could not locate the KnowFlow project root "
+        "(expected pyproject.toml plus AGENT.md, or src/knowflow/ and schemas/)."
     )
 
 
@@ -200,16 +243,25 @@ def _check_restricted_dir(root: Path, rel: str) -> Iterable[str]:
 
 
 def check_repo(root: Path | None = None) -> list[str]:
-    """Return a list of contract violations; an empty list means OK."""
+    """Return a list of contract violations; an empty list means OK.
+
+    In a development checkout the gate covers collaboration files (AGENT.md,
+    tests, CI, docs).  A delivery package has no ``AGENT.md`` and keeps only the
+    runtime: the same call then validates the runtime layout, schemas, restricted
+    data and entry documents instead of reporting every dev file as missing.
+    """
 
     base = root or repo_root()
     errors: list[str] = []
+    delivery = not (base / "AGENT.md").is_file() and not (base / "AGENTS.md").is_file()
+    required_dirs = RUNTIME_DIRS if delivery else REQUIRED_DIRS
+    required_files = RUNTIME_FILES if delivery else REQUIRED_FILES
 
-    for rel in REQUIRED_DIRS:
+    for rel in required_dirs:
         if not (base / rel).is_dir():
             errors.append(f"missing directory: {rel}")
 
-    for rel in REQUIRED_FILES:
+    for rel in required_files:
         path = base / rel
         if not path.is_file():
             errors.append(f"missing file: {rel}")

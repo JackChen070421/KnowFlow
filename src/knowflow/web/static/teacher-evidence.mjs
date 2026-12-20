@@ -39,7 +39,8 @@ export function chain(issue,data){
   step('检查证据缺口','这些记录只提供疑点或背景，不能判定该步骤出错。',[...issue.hint_ids,...issue.context_ids],issue.focus)
  }
  if(issue.support_ids.length){
-  const other={'flip':'C-026','quotient':'C-017'}[issue.skill];
+  const other={flip:'C-026',quotient:'C-017',bracket:'C-010',transfer:'C-005',
+   join:'C-017',distribute:'C-004',product:'C-023'}[issue.skill];
   step('排查其他解释',issue.alternative,issue.support_ids,other||issue.focus);
  }
  if(issue.focus)step('定位知识点',title(issue.focus)+' · '+issue.action,[],issue.focus);
@@ -48,11 +49,11 @@ export function chain(issue,data){
 }
 
 // Mount the same celestial renderer without the student's quiz, rank or journal.
-export function personalSky(host,data,onSelect){
+export function personalSky(host,data,onSelect,motion){
  const course=finalsCourse();
  const seen=new Set(data.signals.filter(o=>['error','correct'].includes(o.verdict)).map(o=>o.focus));
  const errors=new Set(data.signals.filter(o=>o.verdict==='error').map(o=>o.focus));
- let ready=false,requested=null,program=false;
+ let ready=false,requested=null,program=false,current=null;
  course.studentStars=ui=>{
   const {root}=ui;
   const css=tag('style','header{display:none!important}.shell{--header:0px!important}main.explorer{height:100%!important}.atlas{border-radius:0}#detail{display:none!important}');
@@ -60,21 +61,26 @@ export function personalSky(host,data,onSelect){
   const lit=n=>seen.has(n.id);
   const planets=createPlanets({...ui,score:n=>n.topic?(lit(n)?85:22):65,learned:lit,growth:null});
   return {
-   externalReader:true,planets,lit,closeDrawer:()=>false,
+   externalReader:true,planets,lit,motion,closeDrawer:()=>false,
    ready(){ready=true;if(requested)queueMicrotask(()=>locate(requested))},
    caption(el,p){
     if(errors.has(p.id))el.append(tag('span',' ·','warm'));
     el.title=p.title+(seen.has(p.id)?' · 有直接观察':'');
    },
-   update(mode,focus,active){if(ready&&!program&&active)onSelect(active.id)},
+   update(mode,focus,active){
+    if(!ready||program||(active?.id||null)===requested)return;
+    current=requested=active?.id||null;
+    onSelect(requested);
+   },
    satellite(q){return data.refs.some(r=>r.material_id===q.code)?'#89e6ee':null}
   };
  };
  const dispose=mountMap(host,course);
  function locate(id){
+  if(current===id)return;
   requested=id;
   if(!id||!ready)return;
-  program=true;
+  current=id;program=true;
   try{host.dispatchEvent(new CustomEvent('locate',{detail:id}))}finally{program=false}
  }
  return {locate,dispose};
@@ -122,4 +128,22 @@ export function summarize(data){
  if(leading)return good+leading.label+'，'+leading.opportunities+' 次观察中错 '+leading.errors+' 次。'+leading.action+'。';
  if(!data.refs.length)return '当前阶段暂无有效作答。缺测学生不按零分计算。';
  return good+(data.issues.length?'仍有步骤缺少直接证据，建议先逐题核查。':'当前记录未发现明确的操作错误，未观察的知识点暂不判断。')
+}
+
+export function matchingIds(groups,skills){
+ return unique(groups.filter(g=>skills.includes(g.skill)).flatMap(g=>g.ids));
+}
+
+// A related question can lead to a reading, never to a diagnosis by itself.
+export function readings(refs,ids){
+ const items=new Set(refs.filter(r=>ids.includes(r.record_id)).map(r=>r.material_id));
+ return concepts.filter(c=>c.question_ids.some(id=>items.has(id)));
+}
+
+export function addBranch(parent,next){
+ const existing=parent.children.find(c=>c.key===next.key);
+ if(existing)return existing;
+ const child={...next,children:[]};
+ parent.children.push(child);
+ return child
 }

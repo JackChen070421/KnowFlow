@@ -1,9 +1,7 @@
-import {sphereTexture} from './star-planets.mjs';
 import {projection,rotateCamera,restTilt} from './star-geometry.mjs';
 
 const colors=['#63cfff','#b191fc','#ffb481','#5ae1c9'];
 const home=()=>({x:0,y:0,tilt:restTilt,az:0,k:1});
-const hash=s=>Array.from(s).reduce((v,c)=>(v*31+c.charCodeAt(0))>>>0,13);
 export const className=id=>/^FC\d+$/.test(id)?`七年级（${Number(id.slice(2))}）班`:id;
 
 export function layout(students,width,height){
@@ -32,7 +30,6 @@ export function layout(students,width,height){
 
 export function createNetwork(el,choose){
  const host=el('stars'),space=el('space'),lines=el('edges');
- const textures=colors.map((_,i)=>sphereTexture(i));
  let students=[],nodes=[],view=home(),selected='',matches=null,drag=null,frame;
  let width,height,scale,focusClass='',origin=null;
  const small=()=>width<610;
@@ -57,24 +54,22 @@ export function createNetwork(el,choose){
   const next=layout(students,width-24,Math.max(100,height-118));
   const children=[];
   nodes=next.map(n=>{
-   const main=!n.id,seed=hash(n.id||n.cid);
+   const main=!n.id;
    const btn=document.createElement('button');btn.className=main?'orb sun':'orb';
    btn.setAttribute('aria-label',main?n.name:n.id+' · '+n.name);
    btn.style.setProperty('--tint',n.color);
-   const planet=document.createElement('canvas');planet.width=planet.height=100;
-   planet.getContext('2d').drawImage(textures[main?colors.indexOf(n.color):seed%4],0,0,100,100);
-   planet.style.filter=`hue-rotate(${main?0:seed%70-35}deg)`;
-   btn.append(planet);
-   if(!main){
-    const img=new Image();img.src='/orbit.svg';img.alt='';img.style.filter=`hue-rotate(${seed%360}deg)`;
-    btn.append(img);
-   }
    const tag=document.createElement('span');tag.textContent=n.name;btn.append(tag);
    btn.title=main?n.name:`${n.id} · ${n.name} · ${className(n.cid)}`;
    btn.onclick=()=>choose(n);children.push(btn);
    return {...n,btn,pos:[n.x/scale,n.y/scale,0]};
   });
-  host.replaceChildren(...children);paint();
+  host.replaceChildren(...children);
+  const target=nodes.find(n=>selected?n.id===selected:!n.id&&n.cid===focusClass);
+  if(target){
+   const pos=projection({...view,x:0,y:0})(target.pos);
+   view={...view,x:pos.x,y:pos.y};
+  }
+  paint();
  }
  function paint(){
   if(!nodes.length)return;
@@ -85,10 +80,11 @@ export function createNetwork(el,choose){
    const p=project(n.pos),x=width/2+p.x*scale*view.k,y=height/2+9+p.y*scale*view.k;
    const match=matches?.includes(n.id),active=n.id===selected||(!n.id&&n.cid===focusClass);
    const compact=small()&&view.k<1.5;
-   const r=(n.id?(compact?8:13):(compact?19:32))*Math.min(1.55,Math.sqrt(view.k));
+   const r=(n.id?(compact?4:6):(compact?10:15))*Math.min(1.45,Math.sqrt(view.k));
    const b=n.btn;
    b.style.transform=`translate(${x-r}px,${y-r}px)`;
-   b.style.width=b.style.height=r*2+'px';
+   b.style.setProperty('--radius',r+'px');
+   b.setAttribute('aria-pressed',String(active));
    b.classList.toggle('highlight',!!match);b.classList.toggle('active',active);
    b.classList.toggle('compact',(compact||view.k<.82)&&!active&&!match);
    b.classList.toggle('faded',!!(n.id&&!active&&matches&&!match));
@@ -139,8 +135,9 @@ export function createNetwork(el,choose){
  host.onlostpointercapture=()=>{drag=null};
  new ResizeObserver(resize).observe(host);
  return {
-  set(list){students=list;view=home();origin=null;selected=focusClass='';matches=null;resize()},
+  set(list){cancelAnimationFrame(frame);students=list;view=home();origin=null;selected=focusClass='';matches=null;resize()},
   mark(ids){matches=ids;paint()},
+  overview(){selected=focusClass='';origin=null;move(home())},
   focus(id,cid=''){
    selected=id;focusClass=cid;
    if(!id&&!cid){move(origin||home());origin=null;return}

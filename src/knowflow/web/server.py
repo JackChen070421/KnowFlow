@@ -496,7 +496,16 @@ def create_server(
                 self.json({"error": "请先登录。"}, 401)
                 return
             if finals:
-                if path == "/api/finals/teacher/bootstrap":
+                if path.startswith("/api/finals/teacher/books/"):
+                    if not workspace or account.role != "teacher" or not workspace.allowed(account):
+                        self.json({"error": "仅限授权教师。"}, 403)
+                        return
+                    book = workspace.books.get(path.removeprefix("/api/finals/teacher/books/"))
+                    if not book or not book.is_file():
+                        self.json({"error": "当前批次没有对应教材。"}, 404)
+                        return
+                    self.respond(book.read_bytes(), "application/pdf")
+                elif path == "/api/finals/teacher/bootstrap":
                     self.teacher_request(account, "bootstrap", {})
                 elif path == "/api/finals":
                     from knowflow.web.finals import project
@@ -624,7 +633,7 @@ def create_server(
             if body is None:
                 return
             teacher_op = path.removeprefix("/api/finals/teacher/") if finals else ""
-            teacher_request = teacher_op in {"student", "evidence", "compare", "ask"}
+            teacher_request = teacher_op in {"student", "evidence", "compare", "ask", "groups"}
             if finals and not teacher_request and path not in ("/api/login", "/api/logout", "/api/finals/companion"):
                 self.json({"error": "决赛数据只读模式。"}, 403)
                 return

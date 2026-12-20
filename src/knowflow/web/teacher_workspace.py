@@ -101,6 +101,30 @@ class Workspace:
     def diagnoses(self, sid, stage):
         return self.issues[stage].get(sid, [])
 
+    @cached_property
+    def books(self):
+        raw = (repo_root() / "data/raw/finals-public").resolve()
+        books = {}
+        for mid, material in self.catalog.items():
+            if material["kind"] != "textbook" or not material.get("source"):
+                continue
+            path = (raw / material["source"]).resolve()
+            if path.is_relative_to(raw) and path.suffix.lower() == ".pdf" and path.is_file():
+                books[mid] = path
+        return books
+
+    def groups(self, allowed, stage):
+        groups = {}
+        for sid in sorted(allowed):
+            for issue in self.diagnoses(sid, stage):
+                if not issue["errors"] or issue["category"] == "已改正":
+                    continue
+                key = issue["skill"]
+                group = groups.setdefault(key, dict(skill=key, label=issue["label"], ids=[]))
+                group["ids"].append(sid)
+        shared = [g for g in groups.values() if len(g["ids"]) > 1]
+        return dict(groups=sorted(shared, key=lambda g: (-len(g["ids"]), g["skill"])))
+
     def bootstrap(self, allowed):
         names = self.auth.student_display_names()
         students = [
@@ -114,6 +138,7 @@ class Workspace:
         ]
         return dict(
             students=students,
+            books=sorted(self.books),
             providers={k: dict(label=v["label"], model=v["model"]) for k, v in PRESETS.items()},
         )
 
@@ -230,8 +255,17 @@ class Workspace:
             x, y = mistakes(sid), mistakes(peer)
             return (not (x and y and x != y), not bool(x or y))
 
+        def summary(student):
+            baseline = stats(self.rows(student, "first" if stage == "first" else "formal"))
+            issues = [
+                {key: i[key] for key in ("skill", "label", "category")}
+                for i in self.diagnoses(student, stage)
+                if i["errors"]
+            ]
+            return dict(records=baseline["records"], rate=baseline["rate"], issues=issues[:2])
+
         result.sort(key=difference)
-        return dict(students=[sid, peer], items=result)
+        return dict(students=[sid, peer], items=result, summaries=[summary(sid), summary(peer)])
 
     def request(self, account, op, p):
         allowed = self.allowed(account)
@@ -248,6 +282,8 @@ class Workspace:
             raise PermissionError
         sid = p.get("student")
         stage = p.get("stage", "formal")
+        if op == "groups":
+            return self.groups(allowed, stage)
         if op == "ask" and p.get("question", "").strip():
             return ask(self, allowed, p, stage)
         if not sid:

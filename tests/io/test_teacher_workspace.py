@@ -62,6 +62,19 @@ def test_private_behavior(workspace):
 
 def test_role_and_scope(workspace, tmp_path, monkeypatch):
     ws, auth, book = workspace
+    from knowflow.web import teacher_workspace
+
+    monkeypatch.setattr(teacher_workspace, "repo_root", lambda: tmp_path)
+    raw = tmp_path / "data/raw/finals-public"
+    raw.mkdir(parents=True)
+    (raw / "sample.pdf").write_bytes(b"%PDF-test")
+    (tmp_path / "private.pdf").write_bytes(b"private")
+    ws.data["materials"].extend(
+        [
+            dict(material_id="B90", kind="textbook", source="sample.pdf"),
+            dict(material_id="B91", kind="textbook", source="../../private.pdf"),
+        ]
+    )
     monkeypatch.setattr(server, "Journal", lambda _: book)
     app = server.create_server(tmp_path, ws.data, 0, auth=auth, finals=True)
     thread = threading.Thread(target=app.serve_forever, daemon=True)
@@ -90,12 +103,22 @@ def test_role_and_scope(workspace, tmp_path, monkeypatch):
             headers,
         )
         res = client.getresponse()
-        value = json.loads(res.read())
+        value = (
+            res.read()
+            if res.getheader("Content-Type") == "application/pdf"
+            else json.loads(res.read())
+        )
         client.close()
         return res.status, value
 
     try:
         assert request("D01")[0] == 403
+        assert request("D01", "books/B90")[0] == 403
+        assert request("other", "books/B90")[0] == 403
+        assert request("teacher", "books/B90") == (200, b"%PDF-test")
+        assert request("teacher", "books/B91")[0] == 404
+        assert request("teacher", "books/../sample.pdf")[0] == 404
+        assert request("teacher", "groups", {})[0] == 200
         assert request("other")[0] == 403
         status, bootstrap = request("teacher")
         assert status == 200 and "process_raw" not in str(bootstrap)

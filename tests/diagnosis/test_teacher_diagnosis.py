@@ -73,3 +73,48 @@ def test_model_cannot_select_new_evidence(lab, monkeypatch):
     assert not ws.request(teacher, "ask", payload)["ai"]
     assert not ws.request(teacher, "ask", dict(payload, question="我要看聊天原话"))["ids"]
     assert len(calls) == 3
+
+
+def test_groups_only_include_shared_current_direct_errors(lab, monkeypatch):
+    from jsonschema import validate
+
+    from knowflow.web.teacher_workspace import REQUEST
+
+    ws, teacher = lab
+
+    def diagnoses(sid, stage):
+        if stage == "first":
+            return []
+        return [
+            dict(skill="flip", label="方向", errors=1, category="待核实"),
+            dict(skill="hint", label="间接", errors=0, category="无法判断"),
+            dict(skill="old", label="历史", errors=2, category="已改正"),
+        ]
+
+    monkeypatch.setattr(ws, "diagnoses", diagnoses)
+    groups = ws.request(teacher, "groups", {})["groups"]
+    assert len(groups) == 1
+    validate(groups[0], REQUEST.schema["$defs"]["group"])
+    assert groups[0]["ids"] == sorted(ws.roster)
+    assert ws.request(teacher, "groups", {"stage": "first"})["groups"] == []
+    assert ws.request(teacher, "groups", {"classroom": "A"})["groups"] == []
+    ws.auth._users["teacher"]["teacher_classes"] = ["A"]
+    assert ws.request(teacher, "groups", {})["groups"] == []
+
+
+def test_pair_summaries_respect_phase_and_order(lab):
+    from jsonschema import validate
+
+    from knowflow.web.teacher_workspace import REQUEST
+
+    ws, teacher = lab
+    payload = dict(student="B", peer="A")
+    early = ws.request(teacher, "compare", dict(payload, stage="first"))
+    assert all(s["rate"] is None for s in early["summaries"])
+    extra = ws.request(teacher, "compare", dict(payload, stage="combined"))
+    left, right = extra["summaries"]
+    for side in extra["summaries"]:
+        validate(side, REQUEST.schema["$defs"]["comparisonSummary"])
+        assert side["records"] == 1
+    assert left["issues"][0]["skill"] == "flip"
+    assert right["issues"][0]["category"] == "持续存在"

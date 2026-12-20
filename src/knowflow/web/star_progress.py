@@ -3,7 +3,7 @@
 from collections import Counter, defaultdict
 from statistics import mean
 
-from knowflow.diagnosis.finals.pipeline import assess_attempts
+from knowflow.diagnosis.finals.pipeline import assess_attempts, transitions
 from knowflow.diagnosis.finals.profiles import diagnose, observations
 from knowflow.io.finals import records
 
@@ -22,13 +22,14 @@ def _signals(rows, issues):
             ids=[a["record_id"] for a, _ in seen],
             paths=[
                 dict(record=a["record_id"], question=a["material_id"], target=a["loss_indicator"])
-                for a, o in seen if o["verdict"] == "error"
+                for a, o in seen
+                if o["verdict"] == "error"
             ],
         )
     return result
 
 
-def star_diagnosis(data, sid):
+def star_diagnosis(data, sid, *, with_report=False):
     """Freeze the formal result before separately evaluating any N03 evidence."""
     catalog = {m["material_id"]: m for m in data["materials"]}
     indicators = {i["indicator_id"] for i in data["indicators"]}
@@ -44,11 +45,61 @@ def star_diagnosis(data, sid):
         "first": _signals(first, diagnose(first, catalog, indicators)),
         "formal": _signals(formal, issues),
     }
+    combined, current = formal, issues
     if records(data, stage="supplement", view="included", student_id=sid):
         combined = assess_stage("combined")
-        history["combined"] = _signals(combined, diagnose(combined, catalog, indicators))
+        current = diagnose(combined, catalog, indicators)
+        history["combined"] = _signals(combined, current)
     fields = ("root_indicator", "category", "explanation", "action", "evidence_ids")
-    return dict(issues=[{k: i[k] for k in fields} for i in issues], history=history)
+    result = dict(issues=[{k: i[k] for k in fields} for i in issues], history=history)
+    if with_report:
+        total = len(records(data, stage="supplement", view="latest", student_id=sid))
+        result["student_report"] = _report(sid, formal, combined, issues, current, catalog, total)
+    return result
+
+
+def _report(sid, formal, combined, issues, current, catalog, total):
+    """Run the official transition logic on one learner. Never read another learner's file."""
+
+    def view(rows, problems):
+        return dict(attempts=rows, students=[dict(student_id=sid, issues=problems)])
+
+    extra = len(combined) - len(formal)
+    changes = transitions(view(formal, issues), view(combined, current), {sid} if extra else set())
+    old = {i["skill"]: i for i in issues}
+    latest = {i["skill"]: i for i in current}
+    groups = observations(combined)
+    items = []
+    for change in changes:
+        skill = change["skill"]
+        issue = latest.get(skill) or old[skill]
+        observations_for_skill = [
+            dict(
+                record_id=row["record_id"],
+                **{k: o[k] for k in ("line", "point_id", "verdict", "basis", "reason")},
+            )
+            for row, o in groups.get(skill, ())
+        ]
+        items.append(
+            dict(
+                **{k: v for k, v in change.items() if k != "student_id"},
+                **{
+                    k: issue[k]
+                    for k in ("label", "paths", "alternative", "context_ids", "support_ids")
+                },
+                evidence=observations_for_skill,
+            )
+        )
+    trace = {
+        r["record_id"]: dict(
+            repeat_of=r["repeat_of"],
+            carried=r["carried"],
+            review=r["review"],
+            points={p["point_id"]: p["label"] for p in catalog[r["material_id"]]["rubric"]},
+        )
+        for r in combined
+    }
+    return dict(supplement_count=extra, supplement_total=total, items=items, trace=trace)
 
 
 def class_names(students, display_names=None):
@@ -95,8 +146,11 @@ def formal_progress(data, sid, display_names=None):
     if not group:
         return None
     peers = class_names([s for s in data["students"] if s["class_id"] == group], display_names)
-    themes = {m["material_id"]: m["indicator_ids"][0][:3]
-              for m in data["materials"] if m["kind"] == "question" and m["indicator_ids"]}
+    themes = {
+        m["material_id"]: m["indicator_ids"][0][:3]
+        for m in data["materials"]
+        if m["kind"] == "question" and m["indicator_ids"]
+    }
     totals = defaultdict(lambda: defaultdict(Counter))
     items = defaultdict(Counter)
     for row in records(data, stage="formal", view="included"):
@@ -112,7 +166,9 @@ def formal_progress(data, sid, display_names=None):
     ranks = {
         key: standing(
             {user: v["earned"] / v["possible"] for user, v in group.items()},
-            sid, peers, show_percent=True,
+            sid,
+            peers,
+            show_percent=True,
         )
         for key, group in totals.items()
     }
@@ -137,8 +193,11 @@ def replay_standings(snapshot, sid, display_names=None):
         for student, profile in people.items():
             if members.get(student) != members[sid]:
                 continue
-            values = {s["knowledge_id"]: s["mastery"] for s in profile["knowledge_states"]
-                      if s.get("mastery") is not None and s.get("evidence_count", 0) > 0}
+            values = {
+                s["knowledge_id"]: s["mastery"]
+                for s in profile["knowledge_states"]
+                if s.get("mastery") is not None and s.get("evidence_count", 0) > 0
+            }
             for scope, indicators in scopes.items():
                 available = [values[k] for k in sorted(indicators) if k in values]
                 if available:

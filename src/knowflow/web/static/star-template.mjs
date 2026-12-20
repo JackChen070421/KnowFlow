@@ -43,6 +43,7 @@ export const starTemplate=`<div class="atlas"><div class="shell">
  <nav>
   <button id="pre" title="指标关系" aria-label="指标关系"><i data-icon="path"></i><span>指标关系</span></button>
   <button id="all" title="题库" aria-label="题库"><i data-icon="book"></i><span>题库</span></button>
+  <button id="studyReport" hidden title="学习报告 · 诊断、补充对比与建议" aria-label="学习报告" aria-haspopup="dialog"><i data-icon="audit"></i><span>学习报告</span></button>
   <button class="icon" id="profile" hidden title="个人画像" aria-label="个人画像"><i data-icon="profile"></i></button>
   <span class="divider"></span>
   <button class="icon" id="audit" hidden title="作答核查" aria-label="作答核查"><i data-icon="audit"></i></button>

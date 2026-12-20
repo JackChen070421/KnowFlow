@@ -1,6 +1,8 @@
+import {studyReply,reportLink,practice,targets} from './report-core.mjs';
+import {openReport} from './student-report.mjs';
 import {checks,practiceFor} from './companion-practice.mjs';
 import {drawProfile,drawTree} from './stellar-profile.mjs';
-import {topics, concepts, relatedTo, prepareReply, evidenceFor, visibleCards, lineage, quizState, topicFor, suggestion, plan, memoryLine, classify, resumePoint} from './companion-core.mjs';
+import {mathReply,topics, concepts, relatedTo, prepareReply, evidenceFor, visibleCards, lineage, quizState, topicFor, suggestion, plan, memoryLine, classify, resumePoint} from './companion-core.mjs';
 import {exercises} from './star-practice.mjs';
 
 const icons={
@@ -24,7 +26,20 @@ function select(items,current,label){
  for(const [id,name] of items)s.add(new Option(name,id,false,id===current));
  return s;
 }
-export function mount(progress,rows=[]){
+async function requestJournal(viewer,payload){
+ const opts={headers:{'X-KnowFlow-Companion':'1','X-KnowFlow-Viewer':encodeURIComponent(viewer),'Content-Type':'application/json'}};
+ if(payload){
+  opts.method='POST';opts.body=JSON.stringify({...payload,viewer});
+ }
+ const res=await fetch('/api/finals/companion',opts);
+ const result=await res.json();
+ if(!res.ok)throw Object.assign(Error(result.error||'学伴暂不可用'),{status:res.status,reason:result.reason});
+ return result;
+}
+export async function readHistory(viewer){
+ return (await requestJournal(viewer)).events;
+}
+export function mount(progress,rows=[],report=null){
  const host=tag('div');document.body.append(host);
  const root=host.attachShadow({mode:'open'});
  root.innerHTML=`<link rel="stylesheet" href="/companion.css">
@@ -48,15 +63,7 @@ export function mount(progress,rows=[]){
  const actions=(...buttons)=>{const d=tag('div',null,'actions');d.append(...buttons);return d};
  function say(text){notice.textContent=text}
  async function api(op,params={}){
-  const opts={headers:{'X-KnowFlow-Companion':'1','X-KnowFlow-Viewer':encodeURIComponent(progress.student_id),'Content-Type':'application/json'}};
-  if(op){
-   opts.method='POST';
-   opts.body=JSON.stringify({op,viewer:progress.student_id,revision:state.revision,...params});
-  }
-  const res=await fetch('/api/finals/companion',opts);
-  const result=await res.json();
-  if(!res.ok)throw Object.assign(Error(result.error||'学伴暂不可用'),{status:res.status,reason:result.reason});
-  return result;
+  return requestJournal(progress.student_id,op&&{op,revision:state.revision,...params});
  }
  async function transact(fn,onError=say){
   if(busy)return;
@@ -106,6 +113,24 @@ export function mount(progress,rows=[]){
    const context=task&&source.answer===task[2]?previous:source;
    const args={question:q,history:progress.history,topic:topic(),parent:context,
     forced,style:state.style,retake:mode==='retake'};
+   const thread=lineage(state.events,parent);
+   const local=(!forced||mode==='retake')&&(mathReply(q,thread)||studyReply(report,q,thread,selected||sky,!!config));
+   if(local){
+    locate(local.id);
+    let answer=local.answer;
+    if(config&&local.teach){
+     say('正在换一种讲法…');
+     try{
+      const explanation=await api('explain',{...config,...local.teach});
+      answer=answer.split('\n')[0]+'\nAI 讲解 · 请核对教材\n'+explanation.answer;
+     }catch(error){
+      if([401,403,409].includes(error.status))throw error;
+      answer+='\n模型暂不可用，已切换为本机讲解。';
+     }
+    }
+    await write(mode,q,answer,local.id,parent);
+    return;
+   }
    const reply=prepareReply({...args,useAI:!!config});
    if(reply.advice){
     const pending=tag('article',null,'card stack');
@@ -207,6 +232,15 @@ export function mount(progress,rows=[]){
    const ai=last.answer.startsWith(aiLabel);
    card.append(heading,tag('h3',last.question),annotated(ai?last.answer.slice(aiLabel.length):last.answer));
    if(ai)card.append(tag('small',aiLabel.trim()));
+   const link=report&&reportLink(report,last);
+   if(link){
+    const choices=actions(button('查看学习报告 ↗',()=>openReport(link.tab,link.skill,link.code),'link'));
+    if(link.skill){
+     choices.append(button('为什么这样判断？',()=>ask('为什么这样判断？')),
+      button('怎么练？',()=>ask('怎么练？')));
+    }
+    card.append(choices);
+   }
    const task=last.adviceSource==='ai'?null:practiceFor(last.answer);
    const learning=['ask','alternate','diverge','retake'].includes(last.kind);
    if(task){
@@ -224,7 +258,7 @@ export function mount(progress,rows=[]){
     const detail=tag('div',null,'reveal');detail.hidden=true;
     card.append(tools,detail);
    }
-   if(learning&&classify(last.question)!=='guide'){
+   if(learning&&!link&&!last.answer.startsWith('算式讲解 · ')&&classify(last.question)!=='guide'){
     const disclosure=tag('details',null,'sources');
     const cited=last.skill&&progress.history.formal[last.skill];
     const signal=cited?{...cited,skill:last.skill}:suggestion(progress.history,last.topic);
@@ -282,6 +316,7 @@ export function mount(progress,rows=[]){
   $('#quick').replaceChildren(
    button('讲讲这一步',()=>ask('请讲讲「'+name(id)+'」','ask',id)),
    button('我该先学什么',()=>ask('我该先学什么？')),
+   button('我的错题',()=>ask('我在哪些题上失分了？')),
    button(quiz?'收起自测':'试一道题',()=>{quiz=!quiz;render()}));
   requestAnimationFrame(()=>{body.scrollTop=quiz?body.scrollHeight:0});
  }
@@ -396,6 +431,21 @@ export function mount(progress,rows=[]){
   else{restore();render()}
  }
  window.addEventListener('kf-profile',()=>launch('profile'));
+ window.addEventListener('kf-report-tutor',({detail})=>{
+  const item=report?.items.find(i=>i.skill===detail.skill);
+  if(!item?.node)return;
+  if(busy){say('请等当前回答完成，再打开学习建议。');return}
+  panel.hidden=false;pet.hidden=true;pet.setAttribute('aria-expanded','true');atlas.setAttribute('data-chat','');
+  transact(async()=>{
+   if(!state)state=await api();
+   const task=practice(item);
+   const id=item.node.node_id;
+   locate(id);
+   const headline='测验回顾 · '+item.title+'\n';
+   const answer=headline+(task?task[2]+'\n\n配套自测 · '+task[1]:item.node.summary)+'\n\n'+targets[item.category];
+   await write('ask','请讲讲「'+item.title+'」这一步',answer,id,'');
+  });
+ });
  window.addEventListener('kf-collapse',()=>{if(!panel.hidden)close()});
  function place(x,y){
   pet.style.left=Math.max(4,Math.min(innerWidth-pet.offsetWidth-4,x))+'px';

@@ -90,7 +90,11 @@ preferences.onclick = event => {
       event.clientY < r.top || event.clientY > r.bottom) preferences.close();
 };
 function show(data) {
-  if (data.dataset_id === 'finals-public') {
+  if (data.role==='teacher' && location.search==='?audit=1') {
+    el('open-map').hidden=false;
+    el('open-map').textContent='返回班级学情星图';
+    el('open-map').onclick=()=>location.assign('/teacher');
+  } else if (data.dataset_id === 'finals-public') {
     enableMap(data.questions, data.role === 'student' ? data.star_progress : null);
     if (data.star_progress) {
       companionSettings = import('./companion.mjs').then(({mount})=>mount(data.star_progress, data.attempts.map(({node_id,decision,score,max_score}) => ({node_id,decision,score,max_score}))))

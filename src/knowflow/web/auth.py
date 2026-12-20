@@ -265,6 +265,22 @@ class AuthStore:
     def usernames(self) -> list[str]:
         return sorted(self._users)
 
+    def teacher_classes(self, account: Account, available: set[str]) -> set[str]:
+        """Use provisioned authorization only, never a teacher's editable profile."""
+        user = self._users.get(account.username, {})
+        if account.role != "teacher" or user.get("role") != "teacher":
+            return set()
+        if "teacher_classes" not in user and account.username == "teacher":
+            return available.copy()
+        configured = user.get("teacher_classes")
+        if not isinstance(configured, list):
+            return set()
+        return available.intersection(c for c in configured if isinstance(c, str))
+
+    def student_accounts(self, sid: str) -> list[str]:
+        return [name for name, user in self._users.items()
+                if user.get("role") == "student" and user.get("student_id") == sid]
+
     def student_display_names(self) -> dict[str, str]:
         """Return only configured student names, excluding ID-based defaults."""
         names = {}

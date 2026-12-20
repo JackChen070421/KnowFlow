@@ -819,7 +819,7 @@ export function mountStars(container,root,graph,questions,stories={},appendSourc
   $('tips').innerHTML=mode==='list'?'':tips.map(([i,s])=>'<span>'+icon(i)+s+'</span>').join('');
   scene.setAttribute('aria-label',mode==='logic'?'拖动平移逻辑图，滚轮缩放，数字 0 复位':
    '单击空白处返回总览，悬停高亮连线查看知识关系，点击切换知识点。左键拖动旋转星图，右键拖动平移，滚轮缩放，方向键旋转，按住 Shift 加方向键平移，数字 0 复位');
-  reader.hidden=!active;
+  reader.hidden=!active||!!student?.externalReader;
   student?.update(mode,focus,active);
  }
  function navigate(next,topic=null,point=null,restore=null){
@@ -832,7 +832,7 @@ export function mountStars(container,root,graph,questions,stories={},appendSourc
   mode=next;focus=topic;active=point;
   if(!point){trail=[];returnView=null}
   update();
-  if(active)openCard();
+  if(active&&!student?.externalReader)openCard();
   if(mode==='list'&&!active)$('catalog').scrollTop=0;
   if(host.clientWidth!==W||host.clientHeight!==H)resize(mode!=='list',restore);
   else fit(mode==='list',restore)
@@ -1000,7 +1000,7 @@ export function mountStars(container,root,graph,questions,stories={},appendSourc
   $('audit').hidden=false;
   $('audit').onclick=()=>container.dispatchEvent(new Event('audit'));
   if(studentFactory){
-   $('profile').hidden=false;
+   $('profile').hidden=container.hasAttribute('data-teacher');
    $('profile').onclick=()=>window.dispatchEvent(new Event('kf-profile'));
    container.addEventListener('locate',e=>{
     const point=stars[e.detail];

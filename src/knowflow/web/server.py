@@ -29,6 +29,10 @@ from knowflow.web.training import TrainingStore
 
 STATIC = Path(__file__).with_name("static")
 ASSETS = {
+    "/teacher.mjs": "text/javascript",
+    "/teacher-network.mjs": "text/javascript",
+    "/teacher-evidence.mjs": "text/javascript",
+    "/teacher.css": "text/css",
     "/finals.js": "text/javascript",
     "/stellar.css": "text/css",
     "/stellar-profile.mjs": "text/javascript",
@@ -141,8 +145,12 @@ def create_server(
     finals: bool = False,
 ) -> ThreadingHTTPServer:
     journal = None
+    workspace = None
     if finals and auth is not None and snapshot["dataset_id"] == "finals-public":
+        from knowflow.web.teacher_workspace import Workspace
+
         journal = Journal(repo_root() / "data/learning/finals-public/companion.sqlite3")
+        workspace = Workspace(snapshot, auth, journal)
     if not finals:
         training = TrainingStore(repo_root() / 'data/training' / snapshot['meta']['dataset_id'], snapshot)
         knowledge_base = read_json(run / "knowledge_base.json")
@@ -418,6 +426,25 @@ def create_server(
             else:
                 self.json(value, status)
 
+        def teacher_request(self, account, op, payload):
+            if not workspace or account.role != "teacher" or (
+                op != "bootstrap" and self.headers.get("X-KnowFlow-Teacher") != "1"
+            ):
+                self.json({"error": "仅限授权教师。"}, 403)
+                return
+            try:
+                value = workspace.request(account, op, payload)
+            except PermissionError:
+                self.json({"error": "无法访问该教学范围。"}, 403)
+            except LookupError:
+                self.json({"error": "当前范围没有对应记录。"}, 404)
+            except ValueError:
+                self.json({"error": "请检查查询范围与条件。"}, 400)
+            except Exception:
+                self.json({"error": "学情查询暂不可用。"}, 500)
+            else:
+                self.json(value)
+
         def do_GET(self):
             if not self.allowed_host():
                 self.json({"error": "仅允许本机访问。"}, 403)
@@ -455,6 +482,9 @@ def create_server(
                 if path == "/teacher" and account.role != "teacher":
                     self.redirect(home)
                     return
+                if workspace and account.role == "teacher" and path == "/teacher" and urlsplit(self.path).query != "audit=1":
+                    self.respond((STATIC / "teacher.html").read_bytes(), "text/html")
+                    return
                 if finals:
                     self.respond((STATIC / "finals.html").read_bytes(), "text/html")
                     return
@@ -466,9 +496,17 @@ def create_server(
                 self.json({"error": "请先登录。"}, 401)
                 return
             if finals:
-                if path == "/api/finals":
+                if path == "/api/finals/teacher/bootstrap":
+                    self.teacher_request(account, "bootstrap", {})
+                elif path == "/api/finals":
                     from knowflow.web.finals import project
-                    self.json(project(snapshot, account, leaderboard_names(account)))
+                    allowed = None
+                    if workspace and account.role == "teacher":
+                        allowed = workspace.allowed(account)
+                        if not allowed:
+                            self.json({"error": "没有已授权班级。"}, 403)
+                            return
+                    self.json(project(snapshot, account, leaderboard_names(account), allowed))
                 elif path == "/api/finals/companion":
                     self.companion(account)
                 else:
@@ -585,10 +623,12 @@ def create_server(
             body = self.read_body(limit)
             if body is None:
                 return
-            if finals and path not in ("/api/login", "/api/logout", "/api/finals/companion"):
+            teacher_op = path.removeprefix("/api/finals/teacher/") if finals else ""
+            teacher_request = teacher_op in {"student", "evidence", "compare", "ask"}
+            if finals and not teacher_request and path not in ("/api/login", "/api/logout", "/api/finals/companion"):
                 self.json({"error": "决赛数据只读模式。"}, 403)
                 return
-            if path not in (
+            if not teacher_request and path not in (
                 "/api/finals/companion",
                 "/api/login",
                 "/api/logout",
@@ -663,6 +703,9 @@ def create_server(
                 self.json({"error": "请先登录。"}, 401)
                 return
 
+            if teacher_request:
+                self.teacher_request(account, teacher_op, payload)
+                return
             if path == "/api/finals/companion":
                 self.companion(account, payload)
                 return

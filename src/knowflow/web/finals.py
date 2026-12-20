@@ -4,9 +4,23 @@ from knowflow.io.finals import PUBLIC, records
 from knowflow.web.star_progress import formal_progress, star_diagnosis
 
 
-def project(data, account, display_names=None):
+def project(data, account, display_names=None, allowed=None):
     teacher = account.role == "teacher"
     rows = records(data, stage="combined", view="audit" if teacher else "latest")
+    quality = data["quality"] if teacher else None
+    if teacher and allowed is not None and len(allowed) < len(data["students"]):
+        rows = [r for r in rows if r["student_id"] in allowed]
+        quality = {}
+        for stage in ("formal", "supplement"):
+            group = [r for r in rows if r["source"] == stage]
+            quality[stage] = dict(
+                participants=len({r["student_id"] for r in group}), rows=len(group),
+                events=len({r["event_id"] for r in group}),
+                repeats=sum("repeat_item" in r["flags"] for r in group),
+                **{k: sum(r["decision"] == k for r in group) for k in ("included","quarantined")},
+                **{k: sum(r["status"] == k and r["decision"]=="unscored" for r in group)
+                   for k in ("pending","not_attempted")},
+            )
     if not teacher:
         rows = [r for r in rows if account.student_id and r["student_id"] == account.student_id]
     fields = [
@@ -29,7 +43,7 @@ def project(data, account, display_names=None):
         dataset_id=data["dataset_id"],
         schema_version=data["schema_version"],
         role=account.role,
-        quality=data["quality"] if teacher else None,
+        quality=quality,
         questions={
             m["material_id"]: m["content"] for m in data["materials"] if m["material_id"] in used
         },

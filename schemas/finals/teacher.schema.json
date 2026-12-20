@@ -1,0 +1,31 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://knowflow.local/schemas/finals/teacher.schema.json",
+  "description": "Authorization-scoped finals teacher queries and behavior aggregates",
+  "title": "Teacher workspace requests v1",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "stage": {"enum":["first","formal","combined"]},
+    "days": {"enum":[7,30]},
+    "student": {"type":"string","maxLength":80},
+    "classroom": {"type":"string","maxLength":80},
+    "peer": {"type":"string","maxLength":80},
+    "record": {"type":"string","maxLength":100},
+    "question": {"type":"string","minLength":1,"maxLength":300},
+    "skill": {"type":"string","maxLength":80},
+    "provider": {"enum":["deepseek","qwen","openai"]},
+    "model": {"type":"string","maxLength":100},
+    "key": {"type":"string","maxLength":256}
+  },
+  "$defs": {
+    "behavior": {
+      "type":"object","required":["days","topics"],"additionalProperties":false,
+      "properties":{"days":{"enum":[7,30]},"topics":{"type":"array","items":{
+        "type":"object","additionalProperties":false,"required":["topic","counts"],
+        "properties":{"topic":{"type":"string","pattern":"^C-0(0[1-9]|1[0-9]|2[0-8])$"},
+          "counts":{"type":"object","propertyNames":{"enum":["ask","alternate","diverge","retake","hint","retry","assisted","pass","done"]},"additionalProperties":{"type":"integer","minimum":1}}}
+      }}}
+    }
+  }
+}

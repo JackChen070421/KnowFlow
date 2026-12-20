@@ -6,7 +6,7 @@ function generator(seed){
 }
 // Each globe is shaded on a sphere, including the limb and high-altitude bands.
 // Render once at display-independent resolution and reuse during camera flights.
-function sphereTexture(which){
+export function sphereTexture(which){
  const c=document.createElement('canvas'),s=192,g=c.getContext('2d');
  c.width=c.height=s;
  const image=g.createImageData(s,s),bytes=image.data;

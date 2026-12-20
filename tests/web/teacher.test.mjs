@@ -1,7 +1,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {layout} from '../../src/knowflow/web/static/teacher-network.mjs';
-import {chain,concept,pct,summarize,matchingIds,readings,addBranch} from '../../src/knowflow/web/static/teacher-evidence.mjs';
+import {chain,concept,pct,summarize,matchingIds,readings,addBranch,comparisonGroups,comparisonPair} from '../../src/knowflow/web/static/teacher-evidence.mjs';
 
 test('Every student has one stable position independent of score and missing evidence',()=>{
  const students=Array.from({length:40},(_,i)=>({id:'X'+i,classroom:i<20?'a':'b'}));
@@ -51,4 +51,45 @@ test('Reading links use only the referenced questions, even without a confirmed 
  assert.ok(related.some(c=>c.node_id==='C-018'&&c.pdf_page===12&&c.textbook==='B02'));
  assert.ok(related.every(c=>c.question_ids.includes('Q061')));
  assert.deepEqual(readings(refs,['absent']),[]);
+});
+
+test('An older read-only server can group authorized profiles and fill missing pair summaries',async()=>{
+ const scope={stage:'combined',classroom:'demo'},signal=new AbortController().signal;
+ const api=async(op,p,token)=>{
+  assert.equal(token,signal);
+  assert.equal(p.classroom,scope.classroom);
+  assert.equal(p.stage,scope.stage);
+  if(op==='groups')throw Object.assign(Error('决赛数据只读模式。'),{status:403});
+  if(op==='compare')return {items:[{item:'Q061'}]};
+  assert.equal(op,'student');
+  const id=p.student;
+  return {id,overall:{records:1,rate:id==='A'?.5:.6},issues:[
+   {skill:'flip',label:'方向',category:'待核实',errors:1},
+   {skill:'past',category:'已改正',errors:2},
+   {skill:'hint',category:'无法判断',errors:0},
+   {skill:id,category:'偶发',errors:1}
+  ]};
+ };
+ assert.deepEqual(await comparisonGroups(api,['A','B'],scope,signal),
+  [{skill:'flip',label:'方向',ids:['A','B']}]);
+ const pair=await comparisonPair(api,'B','A',scope,signal);
+ assert.deepEqual(pair.summaries.map(s=>s.rate),[.6,.5]);
+ assert.equal(pair.items[0].item,'Q061');
+ assert.equal(pair.summaries[0].issues.length,2);
+});
+
+test('Comparison uses current responses directly and never retries a permission denial',async()=>{
+ const signal=new AbortController().signal,scope={stage:'formal',classroom:''};
+ const api=async op=>{
+  if(op==='groups')return {groups:[]};
+  if(op==='compare')return {items:[],summaries:[{issues:[]},{issues:[]}]};
+  assert.fail('unexpected profile request');
+ };
+ assert.deepEqual(await comparisonGroups(api,['A','B'],scope,signal),[]);
+ assert.equal((await comparisonPair(api,'A','B',scope,signal)).summaries.length,2);
+ let calls=0;
+ await assert.rejects(comparisonGroups(async()=>{
+  calls++;throw Object.assign(Error('无法访问该教学范围。'),{status:403});
+ },['A'],scope,signal),/无法访问/);
+ assert.equal(calls,1);
 });

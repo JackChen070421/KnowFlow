@@ -147,3 +147,42 @@ export function addBranch(parent,next){
  parent.children.push(child);
  return child
 }
+
+// A long-running M0–M2 server can serve new static files before its Python
+// process restarts. Only fall back for the old route, never for access denials.
+export async function comparisonGroups(api,ids,scope,signal){
+ try{
+  const result=await api('groups',scope,signal);
+  if(!Array.isArray(result.groups))throw Error('未能读取共性错因，请重试。');
+  return result.groups;
+ }catch(error){
+  if(error.status!==403||error.message!=='决赛数据只读模式。')throw error;
+ }
+ const groups=new Map();
+ // Limit concurrent reads and discard each batch of profiles after projection.
+ for(let start=0;start<ids.length;start+=4){
+  signal.throwIfAborted();
+  const batch=await Promise.all(ids.slice(start,start+4).map(student=>
+   api('student',{...scope,student},signal)));
+  for(const {id,issues} of batch){
+   for(const {skill,label,category,errors} of issues){
+    if(!errors||category==='已改正')continue;
+    if(!groups.has(skill))groups.set(skill,{skill,label,ids:[]});
+    groups.get(skill).ids.push(id);
+   }
+  }
+ }
+ return [...groups.values()].filter(g=>g.ids.length>1)
+  .sort((a,b)=>b.ids.length-a.ids.length||a.skill.localeCompare(b.skill));
+}
+
+export async function comparisonPair(api,student,peer,scope,signal){
+ const {items,summaries}=await api('compare',{...scope,student,peer},signal);
+ if(!Array.isArray(items))throw Error('未能读取共同题目，请重新选择学生。');
+ if(summaries?.length===2&&summaries.every(s=>Array.isArray(s?.issues)))return {items,summaries};
+ const sides=await Promise.all([student,peer].map(async id=>{
+  const {overall,issues}=await api('student',{...scope,student:id},signal);
+  return {records:overall.records,rate:overall.rate,issues:issues.filter(i=>i.errors).slice(0,2)};
+ }));
+ return {items,summaries:sides};
+}

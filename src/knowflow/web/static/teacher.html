@@ -13,7 +13,7 @@
   <div id="matches" class="glass" hidden></div>
  </div>
  <nav>
-  <button id="compare" title="两人对照" aria-label="两人对照" data-icon="link">对照</button>
+  <button id="compare" title="相似学生、同分异因、两人对照" aria-label="对照" data-icon="link">对照</button>
   <a href="/teacher?audit=1" title="作答核查" aria-label="作答核查" data-icon="audit"></a>
   <button id="help" aria-label="使用帮助" title="使用帮助" data-icon="help"></button>
   <button id="config" aria-label="设置" title="设置" data-icon="settings"></button>
@@ -38,7 +38,10 @@
  </section>
  <aside>
   <div id="bar"></div>
-  <div id="panel">正在读取班级星图…</div>
+  <div id="reader">
+   <div id="tree" aria-label="证据路径" hidden></div>
+   <div id="panel">正在读取班级星图…</div>
+  </div>
   <form id="ask"><div id="scope"></div><div class="input"><input id="question" aria-label="问星伴" maxlength="300" placeholder="问星伴，哪些同学需要关注？" required><button aria-label="发送">↑</button></div></form>
  </aside>
 </main>
@@ -54,9 +57,9 @@
 </dialog>
 <dialog id="guide" aria-label="使用帮助">
  <div class="row"><h2>探索班级星图</h2><button data-close>关闭</button></div>
- <p>点主星聚焦一个班，点宇航员所在的星球查看学生。用学生列表或按 / 搜索，按 Esc 逐层返回。</p>
- <p>选择诊断词条进入知识星图。点证据步骤切换知识点，点题号查看原答。图上的亮点代表有操作证据。</p>
- <p>星伴支持按操作、同分异因和补充变化找人。确认教学情况请核查原始步骤。学习行为只显示本机统计，不能查看对话。</p>
+ <p>点大节点聚焦班级，点小节点查看学生。用学生列表或按 / 搜索，按 Esc 逐层返回。</p>
+ <p>点洞察里带下划线的文字进入知识星图。沿证据路径核对原答和教材，点左边的分支切换依据。图上的亮点代表有操作证据。</p>
+ <p>从顶部「对照」查找相似学生、分析同分异因或选择两名学生。确认教学情况请核查原始步骤。学习行为只显示本机统计，不能查看对话。</p>
 </dialog>
 <div id="status" role="status"></div>
 </body></html>

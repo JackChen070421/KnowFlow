@@ -1,6 +1,6 @@
 import {starTemplate} from './star-template.mjs';
 import {createNetwork,className} from './teacher-network.mjs';
-import {tag,btn,box,small,pct,title,concepts,concept,chain,personalSky,statsCard,answerCard,summarize} from './teacher-evidence.mjs';
+import {tag,btn,box,small,pct,title,concepts,concept,chain,personalSky,statsCard,answerCard,summarize,matchingIds,readings,addBranch} from './teacher-evidence.mjs';
 
 const $=id=>document.getElementById(id);
 const panel=$('panel'),bar=$('bar'),host=$('star-host');
@@ -13,15 +13,22 @@ $('brand').prepend(template.content.querySelector('#brand svg'));
 document.querySelectorAll('[data-icon]').forEach(el=>el.insertAdjacentHTML('afterbegin',`<svg class="ic" aria-hidden="true"><use href="#i-${el.dataset.icon}"></use></svg>`));
 $('animate').checked=!matchMedia('(prefers-reduced-motion:reduce)').matches;
 
-let roster=[],providers={},student=null,stage='formal',days=7,sky=null,active=null,step=0,play=null;
-let view='home',reply=null,filtered=null,selectedConcept=null,generation=0,request=null,config={},timer;
+let roster=[],providers={},books=[],page,sky,skyStudent,request,generation=0,config={},timer,play;
+let sorting='id',days=7,networkClass,personal=false,transition;
+const historyStack=[];
 const classroom=()=>$('classroom').value;
 const scope=()=>roster.filter(s=>!classroom()||s.classroom===classroom());
 const person=id=>roster.find(s=>s.id===id);
-const name=id=>person(id)?.name||id;
-const display=id=>name(id)===id?id:name(id)+' · '+id;
-const network=createNetwork($,n=>n.id?select(n.id):setClass(n.cid));
+const display=id=>{
+ const name=person(id)?.name;
+ return !name||name===id?id:name+' · '+id;
+};
+const network=createNetwork($,n=>n.id?choose(n.id):setClass(n.cid));
 const paragraph=s=>tag('p',s);
+const keyword=(text,fn)=>btn(text,fn,'keyword');
+const stageName=stage=>({first:'仅 N01',formal:'正式测验',combined:'含 N03 复核'}[stage]);
+const motion=()=>$('animate').checked;
+const choices=()=>scope().map(s=>[s.id,display(s.id)+' · '+className(s.classroom)]);
 const options=(list,chosen,run,label)=>{
  const select=tag('select');select.setAttribute('aria-label',label);
  for(const [id,text] of list)select.add(new Option(text,id,false,id===chosen));
@@ -31,11 +38,9 @@ function notice(text){
  clearTimeout(timer);$('status').textContent=text;
  timer=setTimeout(()=>$('status').textContent='',3500);
 }
-function stop(){
- clearInterval(play);play=null;
-}
 function cancel(){
- stop();generation++;request?.abort();request=null;
+ if(play&&page)page.playing=false;
+ clearTimeout(play);play=null;generation++;request?.abort();request=null;
  $('ask').querySelector('button').disabled=false;
 }
 async function api(op,payload,signal){
@@ -53,71 +58,126 @@ async function load(fn,done){
  catch(e){if(version===generation&&e.name!=='AbortError')notice(e.message)}
  finally{if(version===generation){request=null;$('ask').querySelector('button').disabled=false}}
 }
-function leaveSky(){
- stop();sky?.dispose();sky=null;host.hidden=true;$('network').hidden=false;
- active=null;selectedConcept=null;document.body.classList.remove('wide');
-}
-function header(...items){
- bar.replaceChildren(...items);panel.replaceChildren();panel.scrollTop=0;
- $('scope').replaceChildren(small(student?display(student.id)+' · '+stageName():classroom()?className(classroom()):'全部授权班级'),
- btn(config.key?'AI 辅助':'本机规则',()=>$('config').click()));
- $('question').placeholder=student?'继续询问该生的情况…':'问星伴，哪些同学需要关注？';
-}
-function setClass(cid){
- $('query').value='';$('matches').hidden=true;
- $('classroom').value=cid;network.set(scope());home();
-}
-function clearReply(){
- reply=null;filtered=null;network.mark(null);renderList()
-}
-function home(keep=false){
- compareIds.clear();
- cancel();leaveSky();student=null;view='home';stage='formal';network.focus('');
- if(!keep)clearReply();else network.mark(filtered);
- const list=scope();
- header(tag('strong',classroom()?className(classroom()):'班级概览'),small(list.length+' 名学生'));
- const covered=list.filter(s=>s.records);
- const possible=covered.reduce((v,s)=>v+s.possible,0),got=covered.reduce((v,s)=>v+s.score,0);
- const rate=tag('div',pct(possible?got/possible:null),'rate');
- rate.style.setProperty('--portion',(possible?got/possible*100:0)+'%');
- if(!reply)panel.append(box('metric',rate,box('',small('正式测验 · 得分率'),tag('h2',covered.length+' 人有作答'),small(list.length-covered.length+' 人暂无有效记录'))));
- if(reply){
-  panel.append(box('insight',tag('b','✦ 星伴查询'),paragraph(reply.message),btn('清除筛选',()=>home())));
- }else{
-  panel.append(box('insight',tag('b','✦ 星伴 · 了解学生'),paragraph('点击学生星球查看画像，或按操作和证据找人。'),
-   box('actions',quick('同分异因'),quick('商错但方向正确'),quick('持续存在'),quick('补充后谁改判了'))));
+
+// Each visit keeps its own filters and scroll position. A student's visited
+// branches live in the session so going back never erases a sibling.
+function visit(next,replace=false){
+ cancel();
+ if(page&&!replace){
+  page.scroll=panel.scrollTop;
+  page.list=!$('roster').hidden;
+  page.listScroll=$('roster').scrollTop;
+  historyStack.push(page);
+  if(historyStack.length>80)historyStack.shift();
  }
- const shown=filtered?list.filter(s=>filtered.includes(s.id)):list;
- panel.append(tag('h3',filtered?'符合条件 · '+shown.length+' 人':'学生名册'));
+ page={cid:classroom(),stage:page?.stage||'formal',...next};
+ $('classroom').value=page.cid;
+ $('matches').hidden=true;$('query').value='';
+ render();
+}
+function back(){
+ if(historyStack.length)visit(historyStack.pop(),true);
+ else setClass('',true);
+}
+function setClass(cid,reset=false){
+ if(reset)historyStack.length=0;
+ visit({kind:'home',cid,stage:'formal'},reset);
+}
+function switchMap(toPersonal){
+ if(personal===toPersonal)return;
+ personal=toPersonal;
+ const net=$('network'),incoming=personal?host:net,outgoing=personal?net:host;
+ transition?.cancel();
+ incoming.getAnimations().forEach(a=>a.cancel());
+ incoming.hidden=false;incoming.inert=false;outgoing.inert=true;
+ function finish(){
+  outgoing.hidden=true;
+  if(!personal){sky?.dispose();sky=skyStudent=null}
+ }
+ if(!motion()){finish();return}
+ const timing={duration:530,easing:'cubic-bezier(.2,.7,.25,1)'};
+ incoming.animate([{transform:personal?'scale(.58)':'scale(1.8)',opacity:0},{transform:'scale(1)',opacity:1}],timing);
+ transition=outgoing.animate([{transform:'scale(1)',opacity:1},{transform:personal?'scale(1.9)':'scale(.6)',opacity:0}],timing);
+ transition.onfinish=finish;
+}
+function syncMap(){
+ const {session,focus,kind,marked}=page;
+ const s=session?.data;
+ document.body.classList.toggle('wide',!!focus||kind==='pair'||!!session?.root.children.length);
+ switchMap(!!focus);
+ if(focus){
+  if(skyStudent!==s){
+   sky?.dispose();skyStudent=s;
+   sky=personalSky(host,s,id=>{
+    if(!personal||skyStudent!==s)return;
+    if(id)showConcept(id);
+    else openBranch(session,session.root);
+   },motion);
+  }
+  sky.locate(focus);
+  return
+ }
+ if(networkClass!==classroom()){network.set(scope());networkClass=classroom()}
+ network.mark(marked||null);
+ if(s)network.focus(s.id);
+ else if(marked||kind==='picker')network.overview();
+ else network.focus('',classroom());
+ listMode(!!page.list);
+ if(page.list)$('roster').scrollTop=page.listScroll||0;
+}
+function render(){
+ syncMap();
+ const {kind,session,stage}=page,s=session?.data;
+ bar.replaceChildren();panel.replaceChildren();
+ if(historyStack.length||kind!=='home'||page.reply||page.cid)bar.append(btn('← 返回',back));
+ if(s){
+  const phases=[['first','仅 N01'],['formal','正式测验']];
+  if(s.has_supplement)phases.push(['combined','含 N03 复核']);
+  bar.append(options(phases,stage,value=>select(s.id,value),'诊断阶段'));
+ }
+ $('scope').replaceChildren(small(s?display(s.id)+' · '+stageName(stage):classroom()?className(classroom()):'全部授权班级'),
+  btn(config.key?'AI 辅助':'本机规则',()=>$('config').click()));
+ $('question').placeholder=s?'继续询问该生的情况…':'问星伴，哪些同学需要关注？';
+ drawTree();
+ const views={home,profile,records,evidence,concept:conceptCard,record,menu,picker,pair};
+ views[kind]();
+ panel.scrollTop=page.scroll||0;
+}
+function home(){
+ const {reply,marked}=page,list=scope();
+ bar.append(tag('strong',reply?'星伴查询':classroom()?className(classroom()):'班级概览'),small(list.length+' 名学生'));
+ if(reply){
+  panel.append(box('insight',tag('b','✦ 星伴查询'),paragraph(reply.message),btn('清除筛选',()=>setClass(classroom()))));
+ }else{
+  const covered=list.filter(s=>s.records);
+  const possible=covered.reduce((v,s)=>v+s.possible,0),got=covered.reduce((v,s)=>v+s.score,0);
+  const rate=tag('div',pct(possible?got/possible:null),'rate');
+  rate.style.setProperty('--portion',(possible?got/possible*100:0)+'%');
+  panel.append(box('metric',rate,box('',small('正式测验 · 得分率'),tag('h2',covered.length+' 人有作答'),small(list.length-covered.length+' 人暂无有效记录'))),
+   box('insight',tag('b','✦ 星伴 · 了解学生'),paragraph('点击学生节点查看画像，或按操作和证据找人。'),
+    box('actions',quick('商错但方向正确'),quick('持续存在'),quick('补充后谁改判了'))));
+ }
+ const shown=marked?list.filter(s=>marked.includes(s.id)):list;
+ panel.append(tag('h3',marked?'符合条件 · '+shown.length+' 人':'学生名册'));
  for(const s of shown)panel.append(studentRow(s));
  if(!shown.length)panel.append(paragraph('当前没有匹配学生。'));
- renderList()
 }
 function studentRow(s){
- const row=btn('',()=>select(s.id,reply?.action==='changes'?'combined':'formal',reply?.skill),'student');
- const img=new Image();img.alt='';img.src='/orbit.svg';
- row.append(img,tag('strong',display(s.id)),small(className(s.classroom)),tag('span',pct(s.rate)));
+ const row=btn('',()=>select(s.id,page.reply?.action==='changes'?'combined':page.stage,page.reply?.skill),'student');
+ row.append(tag('strong',display(s.id)),small(className(s.classroom)),tag('span',pct(s.rate)));
  return row
 }
-let sorting='id';
-const compareIds=new Set();
 function renderList(){
  const oldScroll=$('roster').scrollTop;
- const list=scope().filter(s=>!filtered||filtered.includes(s.id));
- $('count').textContent=`${list.length} / ${scope().length} 名学生`;
+ const list=scope().filter(s=>!page.marked||page.marked.includes(s.id)||page.kind==='picker');
+ $('count').textContent=(page.marked?.length??list.length)+' / '+scope().length+' 名学生';
  if($('roster').hidden)return;
  list.sort((a,b)=>sorting==='id'?a.id.localeCompare(b.id):(b[sorting]??-1)-(a[sorting]??-1));
- const run=btn('对照所选',()=>compare(...compareIds),'primary');run.disabled=compareIds.size!==2;
- const top=box('hudtitle',options([['id','按编号'],['rate','按正式得分率'],['records','按作答量']],sorting,s=>{sorting=s;renderList()},'排序'),run);
+ const top=box('hudtitle',options([['id','按编号'],['rate','按正式得分率'],['records','按作答量']],sorting,s=>{sorting=s;renderList()},'排序'));
  $('roster').replaceChildren(top);
  for(const s of list){
-  const cb=tag('input');cb.type='checkbox';cb.checked=compareIds.has(s.id);cb.setAttribute('aria-label','选择 '+s.id);
-  cb.onchange=()=>{
-   if(cb.checked&&compareIds.size>=2){cb.checked=false;notice('请先取消一名学生');return}
-   if(cb.checked)compareIds.add(s.id);else compareIds.delete(s.id);
-   run.disabled=compareIds.size!==2;
-  };
-  const row=box('student',box('',cb,btn(display(s.id),()=>select(s.id),'link')),small(className(s.classroom)),tag('span',s.records+' 份'),tag('span',pct(s.rate)));
+  const row=btn('',()=>choose(s.id),'student'+(page.marked?.includes(s.id)?' active':''));
+  row.append(tag('strong',display(s.id)),small(className(s.classroom)),tag('span',s.records+' 份'),tag('span',pct(s.rate)));
   $('roster').append(row)
  }
  $('roster').scrollTop=oldScroll;
@@ -127,195 +187,316 @@ function listMode(on){
  $('roster').hidden=!on;$('zoom').hidden=$('tips').hidden=on;
  renderList()
 }
-function stageName(){return {first:'仅 N01',formal:'正式测验',combined:'含 N03 复核'}[stage]}
-function phaseSelect(){
- const opt=[['first','仅 N01'],['formal','正式测验']];
- if(student.has_supplement)opt.push(['combined','含 N03 复核']);
- return options(opt,stage,value=>select(student.id,value,active?.skill,!!sky),'诊断阶段');
-}
-function select(id,phase='formal',skill='',enter=false,answer=null,focus=null){
- $('matches').hidden=true;$('query').value='';
- return load(signal=>api('student',{student:id,stage:phase,days},signal),data=>{
-  if(phase==='combined'&&!data.has_supplement){
-   notice('该生暂无有效 N03，保留正式判断。');return select(id,'formal',skill,enter,answer,focus)
+function select(id,stage='formal',skill='',answer=null){
+ return load(signal=>api('student',{student:id,stage,days},signal),data=>{
+  if(stage==='combined'&&!data.has_supplement){
+   notice('该生暂无有效 N03，保留正式判断。');return select(id,'formal',skill,answer)
   }
-  leaveSky();student=data;stage=data.stage;network.mark(filtered);network.focus(id);
-  if(enter||focus||(skill&&!answer))enterSky(skill,focus);
-  else profile(answer);
-  if(config.key&&!answer&&!enter&&!focus)ask('总结该生情况',true);
+  const root={kind:'profile',label:'画像',children:[]};
+  const session={data,root,answer,days};
+  openBranch(session,root);
+  if(skill&&data.issues.some(i=>i.skill===skill))showIssue(skill);
+  else if(config.key&&!answer)ask('总结该生情况',true);
  })
 }
-function profile(answer=null){
- view='student';header(btn('← 学生网络',()=>home(true)),phaseSelect());
- const s=student;
- const avatar=new Image();avatar.src='/orbit.svg';avatar.alt='';avatar.width=32;
- panel.append(box('row',box('row',avatar,tag('h2',display(s.id))),small(className(person(s.id).classroom))),statsCard(s));
- const lead=box('insight',box('row',tag('b','✦ 星伴学情洞察'),btn('查看星图证据 →',()=>enterSky())),
-    paragraph(answer?.message||summarize(s)),small(answer?.ai?'AI 辅助 · 请核对下方依据':'本机诊断 · 点击下方词条核对'));
- panel.append(lead);
+function openBranch(session,node,playing=false){
+ visit({...node,session,node,stage:session.data.stage,playing});
+}
+function branch(next,playing=false){
+ const {node,session}=page;
+ openBranch(session,addBranch(node,next),playing)
+}
+function drawTree(){
+ const tree=$('tree'),{session,node}=page;
+ tree.replaceChildren();tree.hidden=!session||!session.root.children.length;
+ if(tree.hidden)return;
+ function add(n,parent){
+  const item=box('twig'),b=btn(n.label,()=>openBranch(session,n),'leaf');
+  b.title=n.label;b.setAttribute('aria-current',String(node===n));b.disabled=node===n;
+  item.append(b);parent.append(item);
+  for(const child of n.children)add(child,item)
+ }
+ add(session.root,tree);
+ const current=tree.querySelector('[aria-current=true]');
+ tree.scrollTop=current.offsetTop-tree.clientHeight/2;
+ tree.scrollLeft=Math.max(0,current.offsetLeft+current.offsetWidth-tree.clientWidth);
+}
+function profile(){
+ const {session}=page,{data:s,answer}=session;
+ const stats=statsCard(s);
+ stats.prepend(box('row',tag('strong',display(s.id)),btn('全部洞察 ›',()=>branch({key:'all',kind:'records',label:'全部作答'}))));
+ const text=paragraph('');
+ const good=s.signals.find(o=>o.focus&&o.verdict==='correct'&&!s.signals.some(x=>x.skill===o.skill&&x.verdict==='error'));
+ if(good)text.append('在',keyword(title(good.focus),()=>showConcept(good.focus)),'有正确操作记录。');
+ if(s.issues.length){
+  s.issues.slice(0,3).forEach((i,index)=>{
+   text.append(index?'另需核对':'优先核对',keyword(i.label,()=>showIssue(i.skill)),
+    i.opportunities?'（'+i.opportunities+' 次观察，'+i.errors+' 次出错）':'（缺少直接观察）','。');
+  });
+  if(s.issues.length>3)text.append('还有 ',keyword((s.issues.length-3)+' 项诊断',()=>branch({key:'all',kind:'records',label:'全部作答'})),'可逐项核查。');
+ }else text.textContent=summarize(s);
  if(s.stage==='combined'){
-  panel.append(small('N03 只用于复核，正式得分不变。'));
+  text.append('N03 仅用于复核，正式得分不变。');
   for(const c of s.changes){
-   panel.append(btn(c.label+' · '+c.before+' → '+c.after,()=>enterSky(c.skill),'issue'));
-   panel.append(refButtons(c.refs))
+   text.append(keyword(c.label,()=>s.issues.some(i=>i.skill===c.skill)?showIssue(c.skill):
+    c.refs.length?openRecord(c.refs[0]):branch({key:'all',kind:'records',label:'全部作答'})),
+    '由「'+c.before+'」复核为「'+c.after+'」。');
   }
-  if(!s.changes.length)panel.append(paragraph('没有相关新增判断。'))
+  if(!s.changes.length)text.append('暂无新增判断。');
  }
- const head=s.issues.slice(0,3);for(const i of head)panel.append(issueButton(i));
- if(s.issues.length>3){
-  const more=tag('details');more.append(tag('summary','另有 '+(s.issues.length-3)+' 项诊断'));
-  for(const i of s.issues.slice(3))more.append(issueButton(i));
-  panel.append(more)
- }
- panel.append(box('actions',quick('相似学生'),quick('同分异因'),btn('加入对照',()=>pickPair(s.id),'pill')));
- const timeline=tag('details');
- timeline.append(tag('summary','分次表现与全部作答 · '+s.refs.length+' 份'));
- for(const [id,m] of Object.entries(s.nodes)){
-  timeline.append(tag('h3',id+(id==='N03'?' · 补充':'')+'　'+pct(m.rate)),
-   refButtons(s.refs.filter(r=>r.node_id===id).map(r=>r.record_id)))
- }
- panel.append(timeline,behaviorCard(s));
+ const insight=box('insight',tag('b','✦ 星伴学情洞察'),text);
+ if(answer)insight.append(paragraph(answer.message),small(answer.ai?'AI 辅助 · 请结合原答核查':'本机核对'));
+ panel.append(stats,insight,behaviorCard(s))
 }
 function behaviorCard(s){
- const card=box('card',box('row',tag('strong','学习行为摘要'),options([['7','近 7 天'],['30','近 30 天']],String(days),v=>{
-  days=Number(v);select(s.id,stage)
+ const card=box('card',box('row',tag('strong','学习行为摘要'),options([['7','近 7 天'],['30','近 30 天']],String(page.session.days),v=>{
+  days=Number(v);select(s.id,page.stage)
  },'行为统计范围')));
  const labels={ask:'提问',alternate:'换讲法',diverge:'发散',retake:'重答',hint:'提示',retry:'重试',pass:'独立答对',assisted:'帮助后答对',done:'自述完成'};
  if(!s.behavior.topics.length)card.append(paragraph('暂无可用的本机学习行为。'));
  for(const t of s.behavior.topics){
-  card.append(btn(title(t.topic),()=>enterSky('',t.topic),'link'),paragraph(Object.entries(t.counts).map(([k,v])=>labels[k]+' '+v+' 次').join(' · ')));
+  card.append(keyword(title(t.topic),()=>showConcept(t.topic)),paragraph(Object.entries(t.counts).map(([k,v])=>labels[k]+' '+v+' 次').join(' · ')));
  }
  card.append(small('本机行为汇总，独立于正式测验。无记录不代表没有学习。'));return card
 }
-function issueButton(i){
- const b=btn('',()=>enterSky(i.skill),'issue'+(active===i?' active':''));
- b.append(tag('span',i.label),tag('small',i.category+' ›',i.category==='持续存在'?'warm':''));
- return b;
+function records(){
+ const s=page.session.data;
+ panel.append(tag('h2','全部洞察'),small(display(s.id)+' · '+s.refs.length+' 份有效作答'));
+ for(const [id,m] of Object.entries(s.nodes)){
+  panel.append(tag('h3',id+(id==='N03'?' · 补充':'')+'　'+pct(m.rate)),
+   refButtons(s.refs.filter(r=>r.node_id===id).map(r=>r.record_id)))
+ }
+ if(s.issues.length)panel.append(tag('h3','逐项核查'));
+ for(const i of s.issues)panel.append(box('row',keyword(i.label,()=>showIssue(i.skill)),small(i.category)));
 }
 function refButtons(ids){
- const row=box('actions');
+ const row=box('actions'),s=page.session.data;
  for(const id of ids){
-  const r=student.refs.find(r=>r.record_id===id);
+  const r=s.refs.find(r=>r.record_id===id);
   if(!r)continue;
-  const repeated=student.refs.filter(ref=>ref.material_id===r.material_id);
+  const repeated=s.refs.filter(ref=>ref.material_id===r.material_id);
   const b=btn(r.material_id+(r.node_id==='N03'?' · 补充':'')+(r.repeat_of?' · 重做 '+repeated.indexOf(r):''),()=>openRecord(id));
   b.title=r.node_id+' · '+id;row.append(b);
  }
  return row;
 }
 function openRecord(id){
- const s=student;
- return load(signal=>api('evidence',{student:s.id,stage,record:id},signal),data=>{
-  const old=[...panel.childNodes],oldBar=[...bar.childNodes],scroll=panel.scrollTop;
-  const before=view;view='record';
-  header(btn('← 返回依据',()=>{view=before;panel.replaceChildren(...old);bar.replaceChildren(...oldBar);panel.scrollTop=scroll}),small(display(s.id)));
-  panel.append(answerCard(data,active?.skill));
+ const s=page.session.data;
+ const signals=s.signals.filter(o=>o.record===id&&o.focus);
+ const focus=page.focus||signals.find(o=>o.verdict==='error')?.focus||signals[0]?.focus;
+ return load(signal=>api('evidence',{student:s.id,stage:page.stage,record:id},signal),data=>{
+  branch({kind:'record',key:'record:'+id,label:data.node_id+' · '+data.material_id,data,focus,skill:page.skill})
  })
 }
-function enterSky(skill='',focus=null){
- cancel();view='evidence';document.body.classList.add('wide');
- $('network').hidden=true;host.hidden=false;
- if(!sky)sky=personalSky(host,student,id=>{
-  cancel();view='evidence';selectedConcept=id;active=null;drawEvidence()
+function record(){
+ const {data,skill,session}=page;
+ panel.append(answerCard(data,skill));
+ const ids=new Set(session.data.signals.filter(o=>o.record===data.record_id&&o.focus).map(o=>o.focus));
+ if(!ids.size)relatedReadings([data.record_id]);
+ if(ids.size)panel.append(tag('h3','核对相关知识点'));
+ for(const id of ids)panel.append(keyword(title(id),()=>showConcept(id)),' ');
+}
+function relatedReadings(ids){
+ const related=readings(page.session.data.refs,ids);
+ if(!related.length)return;
+ panel.append(tag('h3','相关教材'),paragraph('仅按题目关联，无法据此判定具体错因。'));
+ for(const c of related)panel.append(keyword(c.title,()=>showConcept(c.node_id)),' ');
+}
+function showIssue(skill,step=0,playing=false){
+ const s=page.session.data,i=s.issues.find(i=>i.skill===skill);
+ if(!i)return;
+ const item=chain(i,s)[step];
+ branch({kind:'evidence',key:skill+':'+step,skill,step,focus:item.focus,
+  label:step?item.label:(i.focus?title(i.focus)+' · ':'')+i.label},playing);
+}
+function evidence(){
+ const {session,skill,step}=page,s=session.data;
+ const i=s.issues.find(i=>i.skill===skill),steps=chain(i,s),item=steps[step];
+ const head=box('row',small(display(s.id)+' · '+i.category),btn(page.playing?'暂停':'播放依据',()=>{
+  const pause=page.playing;
+  cancel();
+  if(pause){page.playing=false;render()}
+  else if(step===0){page.playing=true;render()}
+  else showIssue(skill,0,true);
+ }));
+ if(steps.length===1)head.lastChild.remove();
+ panel.append(head,tag('h2',item.label));
+ if(page.message)panel.append(box('insight',paragraph(page.message)));
+ if(step)panel.append(tag('h3',i.label));
+ const note=paragraph(step===0?i.explanation:item.note);
+ if(item.focus){
+  note.append(' 当前核查',keyword(title(item.focus),()=>showConcept(item.focus)),'。');
+  if(step===0&&i.focus&&item.focus!==i.focus)note.append('这里是失分位置，需再核对',keyword(title(i.focus),()=>showConcept(i.focus)),'中的操作。');
+ }
+ const card=box('insight',note);
+ if(item.ids.length)card.append(small('点击题号查看原始作答'),refButtons(item.ids));
+ panel.append(card);
+ const next=paragraph('');
+ steps.slice(step+1).forEach((n,index)=>{
+  next.append(index?'，也可以':'下一步可',keyword(n.label,()=>showIssue(skill,step+index+1)));
  });
- active=student.issues.find(i=>i.skill===skill)||null;selectedConcept=focus;step=0;
- if(active)selectedConcept=chain(active,student)[0]?.focus||active.focus;
- sky.locate(selectedConcept);drawEvidence();
+ if(next.childNodes.length){next.append('。');panel.append(next)}
+ if(step===steps.length-1&&item.focus)appendSource(item.focus);
+ if(!item.focus)relatedReadings(item.ids);
+ panel.append(quick('为什么这样判断'));
+ if(page.playing&&step+1<steps.length){
+  play=setTimeout(()=>showIssue(skill,step+1,step+2<steps.length),3200);
+ }
 }
-function drawEvidence(){
- header(btn('← 个人画像',()=>{cancel();leaveSky();profile()}),phaseSelect());
- panel.append(tag('h2',display(student.id)+' · 星图证据'));
- if(selectedConcept){
-  const c=concept(selectedConcept);
-  const signals=student.signals.filter(o=>o.focus===selectedConcept);
-  const ids=[...new Set(signals.filter(o=>['error','correct'].includes(o.verdict)).map(o=>o.record))];
-  const related=student.refs.filter(r=>c.question_ids.includes(r.material_id)&&!ids.includes(r.record_id));
-  const role=active&&active.focus!==selectedConcept?(step===0?'失分位置':'对照知识点'):'';
-  const info=box('card',tag('strong',c.title),paragraph(role?role+' · 根因核查请看「'+title(active.focus)+'」':ids.length?ids.length+' 份作答有直接观察':'没有可定位的直接观察。'));
-  if(!active){
-   info.append(refButtons(ids));
-   if(related.length)info.append(small('相关题目 · 题目关联不代表该步骤出错'),refButtons(related.map(r=>r.record_id)));
+function showConcept(focus){
+ if(!concept(focus)||(page.kind==='concept'&&page.focus===focus))return;
+ branch({kind:'concept',key:focus,focus,label:title(focus)});
+}
+function conceptCard(){
+ const {session,focus}=page,s=session.data,c=concept(focus);
+ const signals=s.signals.filter(o=>o.focus===focus&&['error','correct'].includes(o.verdict));
+ const ids=[...new Set(signals.map(o=>o.record))];
+ const related=s.refs.filter(r=>c.question_ids.includes(r.material_id)&&!ids.includes(r.record_id));
+ panel.append(small(display(s.id)+' · 知识点核查'),tag('h2',c.title),
+  paragraph(ids.length?ids.length+' 份作答有直接观察，其中 '+signals.filter(o=>o.verdict==='error').length+' 次操作出错。':'暂无可直接判断这一步的证据。'),refButtons(ids));
+ for(const i of s.issues.filter(i=>i.focus===focus))panel.append(keyword(i.label,()=>showIssue(i.skill)));
+ if(related.length)panel.append(tag('h3','关联题目'),small('题目关联不代表该步骤出错。'),refButtons(related.map(r=>r.record_id)));
+ appendSource(focus)
+}
+function appendSource(id){
+ const c=concept(id);
+ const source=box('card',tag('strong',c.title),paragraph(c.summary),small(c.source_locator));
+ if(books.includes(c.textbook)&&c.pdf_page){
+  const a=tag('a','打开教材原页 · PDF 第 '+c.pdf_page+' 页 ↗','link block');
+  a.href='/api/finals/teacher/books/'+encodeURIComponent(c.textbook)+'#page='+c.pdf_page;
+  a.target='_blank';a.rel='noopener';source.append(a);
+ }else source.append(paragraph('本机未载入对应教材，请按上方页码核对。'));
+ panel.append(source)
+}
+const modes={similar:'相似学生',same:'同分异因',pair:'两人对照'};
+function menu(){
+ bar.append(tag('strong','对照'));
+ panel.append(tag('h2','选择对照方式'));
+ for(const [key,note] of [['similar','从共性错因或一名学生出发，点亮有相同错误的学生。'],
+  ['same','在同一次测验中，查找得分相同、操作错误不同的学生。'],
+  ['pair','并排核对两名学生的学情和同题作答。']]){
+  const button=btn('',()=>startPicker(key),'card option');
+  button.append(tag('strong',modes[key]+'　›'),paragraph(note));panel.append(button)
+ }
+}
+function startPicker(mode){
+ const {seed,stage}=page;
+ const a=mode==='same'?'':seed||'';
+ const next={kind:'picker',mode,a,b:'',skills:[],marked:a?[a]:null};
+ if(mode==='similar'){
+  load(signal=>api('groups',{classroom:classroom(),stage},signal),d=>visit({...next,groups:d.groups}));
+ }else visit(next)
+}
+function choose(id){
+ if(page.kind!=='picker')return select(id);
+ const {mode,a,b}=page;
+ if(mode==='pair'){
+  if(a===id)page.a='';
+  else if(b===id)page.b='';
+  else if(!a)page.a=id;
+  else if(!b)page.b=id;
+  else return notice('请先取消一名学生。');
+ }else{page.a=id;page.skills=[]}
+ refreshPicker();
+}
+function refreshPicker(){
+ cancel();
+ const {groups,skills,a,b}=page;
+ page.marked=skills.length?matchingIds(groups,skills):[a,b].filter(Boolean);
+ if(!page.marked.length)page.marked=null;
+ page.scroll=panel.scrollTop;page.list=false;render();
+}
+function picker(){
+ const {mode,a,b,stage,groups,skills}=page;
+ bar.append(tag('strong',modes[mode]),small(stageName(stage)));
+ const pick=(key,value,label)=>options([['',label],...choices()],value,id=>{
+  page[key]=id;page.skills=[];refreshPicker();
+ },label);
+ if(mode==='pair'){
+  panel.append(paragraph('在星图上点选两名学生，或从下方名单选择。再次点选可取消。'),
+   box('pair',pick('a',a,'第一名学生'),pick('b',b,'第二名学生')),
+   btn('开始对照',()=>compare(a,b),'primary block'));
+ }else if(mode==='same'){
+  panel.append(paragraph('请选择某名学生开始进行同分异因分析'),pick('a',a,'选择学生'));
+  if(a)panel.append(box('actions',btn('同分异因分析',()=>ask('同分异因')),quick('近分对照')));
+ }else{
+  panel.append(paragraph('选择共性错因，或先点选一名学生查看相关错因。多选时点亮符合任一项的学生。'),
+   pick('a',a,'全部学生'));
+  const available=groups.filter(g=>!a||g.ids.includes(a));
+  if(!available.length)panel.append(paragraph('当前范围没有两人以上共有的未改正操作错误。'));
+  else{
+   const toggle=btn(skills.length?'清除筛选':'选择全部共性错因',()=>{
+    page.skills=skills.length?[]:available.map(g=>g.skill);refreshPicker()
+   });
+   panel.append(box('row',small('仅统计有直接错误证据的操作'),toggle));
+   for(const g of available){
+    const selected=skills.includes(g.skill);
+    const row=btn('',()=>{
+     page.skills=selected?skills.filter(k=>k!==g.skill):[...skills,g.skill];refreshPicker()
+    },'student');
+    row.setAttribute('aria-pressed',String(selected));
+    row.append(tag('span',(selected?'✓　':'')+g.label),small(g.ids.length+' 人'));panel.append(row)
+   }
+   if(skills.length){
+    panel.append(tag('h3','已点亮 · '+page.marked.length+' 人'));
+    for(const id of page.marked)panel.append(studentRow(person(id)));
+   }
   }
-  panel.append(info)
  }
- panel.append(small('✦ '+summarize(student)));
- const items=student.issues.slice().sort((a,b)=>Number(b===active||b.focus===selectedConcept)-Number(a===active||a.focus===selectedConcept));
- if(!items.length)panel.append(paragraph('暂无问题词条，可选择知识点查看作答覆盖。'));
- for(const i of items){
-  panel.append(issueButton(i));
-  if(i!==active)continue;
-  const steps=chain(i,student);
-  const buttons=box('actions');
-  const player=btn(play?'暂停':'播放依据',()=>{
-   if(play){stop();drawEvidence();return}
-   step=0;sky.locate(steps[0].focus);
-   play=setInterval(()=>{
-    if(step+1>=steps.length){stop();drawEvidence();return}
-    step++;selectedConcept=steps[step].focus;sky.locate(selectedConcept);drawEvidence()
-   },3200);
-   selectedConcept=steps[0].focus;drawEvidence();
-  });
-  buttons.append(player,quick('为什么这样判断'));
-  panel.append(paragraph(i.explanation),buttons);
-  steps.forEach((item,index)=>{
-   const b=btn('',()=>{stop();step=index;selectedConcept=item.focus;sky.locate(item.focus);drawEvidence()},'step'+(index===step?' active':''));
-   b.append(tag('strong',(index+1)+'　'+item.label),small(item.note));
-   panel.append(b,refButtons(item.ids));
-   if(index===step)requestAnimationFrame(()=>b.scrollIntoView({block:'nearest'}))
-  });
- }
- panel.append(small('知识定位为教学映射，具体判断以作答为准。'));
-}
-function pickPair(sid){
- cancel();leaveSky();view='pair';document.body.classList.add('wide');
- header(btn('← 返回',()=>student?select(student.id,stage):home(true)),tag('strong','两人对照'));
- const choices=scope().map(s=>[s.id,display(s.id)+' · '+className(s.classroom)]);
- const left=options([['','选择第一名学生'],...choices],sid||'',()=>{},'第一名学生');
- const right=options([['','选择第二名学生'],...choices],'',()=>{},'第二名学生');
- panel.append(tag('h2','对照同一题的作答'),paragraph('按现有筛选范围选择两名学生，或让星伴寻找同分异因候选。'),box('pair',left,right),
-  btn('查看共同题',()=>compare(left.value,right.value),'primary block'),box('actions',quick('同分异因'),quick('近分对照')))
 }
 function compare(a,b,lead=''){
  if(!a||!b||a===b){notice('请选择两名不同的学生。');return}
- load(signal=>api('compare',{student:a,peer:b,stage},signal),d=>{
-  pickPair(a);network.focus('');network.mark([a,b]);panel.replaceChildren(tag('h2',display(a)+'　与　'+display(b)),
-    small(stageName()+' · '+d.items.length+' 道共同题'),paragraph(lead||'对齐同一题目的过程，分别核查实际错误与连带失分。'),
-    btn('重新选择',()=>pickPair(a)));
-  if(!d.items.length){panel.append(paragraph('当前范围无共同题目，无法作同题对照。'));return}
-  const target=box('');
-  const show=idx=>{
-   const t=d.items[idx];
-   const left=options(t.left.map(r=>[r.record_id,r.record_id+' · '+r.score+' 分']),t.left[0].record_id,fetchPair,'左侧记录');
-   const right=options(t.right.map(r=>[r.record_id,r.record_id+' · '+r.score+' 分']),t.right[0].record_id,fetchPair,'右侧记录');
-   const work=box('pair');
-   target.replaceChildren(box('pair',btn(display(a)+' ›',()=>select(a,stage)),btn(display(b)+' ›',()=>select(b,stage))),box('pair',left,right),work);
-   function fetchPair(){
-    load(signal=>Promise.all([a,b].map((sid,i)=>api('evidence',{student:sid,stage,record:i?right.value:left.value},signal))),rs=>work.replaceChildren(...rs.map(r=>answerCard(r))))
-   }
-   fetchPair()
-  };
-  const list=d.items.map((t,i)=>[String(i),t.node+' · '+t.item+(t.left.concat(t.right).some(r=>r.carried.length)?' · 含连带失分':'')]);
-  panel.append(options(list,'0',i=>show(Number(i)),'共同题目'),target);
-  show(0);
+ load(signal=>api('compare',{student:a,peer:b,stage:page.stage},signal),d=>{
+  visit({kind:'pair',a,b,lead,items:d.items,summaries:d.summaries,marked:[a,b],idx:0})
  })
+}
+function pair(){
+ const {a,b,lead,items,stage,idx}=page;
+ bar.append(tag('strong','两人对照'),small(stageName(stage)));
+ const cards=[a,b].map((id,index)=>{
+  const s=page.summaries[index];
+  const card=box('card',btn(display(id)+' ›',()=>select(id,stage)),tag('h2',pct(s.rate)),
+   small((stage==='first'?'N01':'正式')+'得分率 · '+s.records+' 份作答'));
+  for(const i of s.issues){
+   const line=paragraph(i.category+' · ');
+   line.append(keyword(i.label,()=>select(id,stage,i.skill)));card.append(line);
+  }
+  if(!s.issues.length)card.append(paragraph('暂无直接错误记录。'));
+  return card
+ });
+ panel.append(box('pair',...cards),paragraph(lead||'对齐同一题目的过程，分别核查实际错误与连带失分。'));
+ if(!items.length){panel.append(paragraph('当前范围无共同题目，无法作同题对照。'));return}
+ const t=items[idx],work=box('pair');
+ const list=items.map((t,i)=>[String(i),t.node+' · '+t.item+(t.left.concat(t.right).some(r=>r.carried.length)?' · 含连带失分':'')]);
+ const inputs=[t.left,t.right].map((refs,i)=>options(refs.map(r=>[r.record_id,r.record_id+' · '+r.score+' 分']),
+  page.ids?.[i]||refs[0].record_id,fetchPair,i?'右侧记录':'左侧记录'));
+ panel.append(options(list,String(idx),i=>{page.idx=Number(i);page.ids=null;render()},'共同题目'),box('pair',...inputs),work);
+ function fetchPair(){
+  page.ids=inputs.map(el=>el.value);work.replaceChildren(small('正在核对…'));
+  load(signal=>Promise.all([a,b].map((sid,i)=>api('evidence',{student:sid,stage,record:page.ids[i]},signal))),rs=>work.replaceChildren(...rs.map(r=>answerCard(r))))
+ }
+ fetchPair()
 }
 function quick(q){return btn(q,()=>ask(q),'pill')}
 function ask(q,auto=false){
  q=q.trim();if(!q)return;
- const payload={...config,question:q,stage,days,classroom:classroom(),student:student?.id,skill:active?.skill};
+ const {session,stage,skill}=page;
+ const payload={...config,question:q,stage,days,classroom:classroom(),student:session?.data.id||(page.kind==='picker'?page.a:undefined),skill};
  const run=load(signal=>api('ask',payload,signal),data=>{
+  if(auto){
+   if(data.action==='student'&&data.ids[0]===session.data.id){session.answer=data;page.scroll=panel.scrollTop;render()}
+   return
+  }
   if(data.action==='review_student')return select(data.ids[0],'combined');
   if(data.action==='compare')return compare(...data.ids,data.message);
   if(data.action==='student'){
-   const id=data.ids[0];
-   if(student?.id!==id)return select(id,stage,data.skill,false,data);
-   if(!auto&&data.skill)enterSky(data.skill);
-   else{leaveSky();profile(data);return}
-   panel.prepend(box('insight',tag('b',data.ai?'星伴 · AI 选择依据':'星伴 · 本机核对'),paragraph(data.message)));
-   panel.scrollTop=0;return
+   if(data.ids[0]!==session?.data.id)return select(data.ids[0],stage,'',data);
+   if(data.skill&&session.data.issues.some(i=>i.skill===data.skill)){
+    showIssue(data.skill);page.message=data.message;render();
+   }else select(data.ids[0],stage,'',data);
+   return
   }
-  if(auto)return;
-  reply=data;filtered=data.ids;home(true);network.mark(filtered);compareIds.clear();renderList();
+  visit({kind:'home',reply:data,marked:data.ids});
  });
  $('ask').querySelector('button').disabled=true;
  return run
@@ -326,10 +507,11 @@ function suggestions(){
  function add(text,fn){
   matches.append(btn(text,()=>{matches.hidden=true;$('query').value='';fn()},''))
  }
- for(const s of scope().filter(s=>(s.id+' '+s.name).toLowerCase().includes(value)).slice(0,7))add(display(s.id)+' · '+className(s.classroom),()=>select(s.id));
+ for(const s of scope().filter(s=>(s.id+' '+s.name).toLowerCase().includes(value)).slice(0,7))add(display(s.id)+' · '+className(s.classroom),()=>choose(s.id));
+ const student=page.session?.data;
  if(student){
   for(const n of concepts.filter(n=>n.title.includes(value)||n.node_id.toLowerCase()===value).slice(0,5))
-   add(n.title,()=>enterSky('',n.node_id));
+   add(n.title,()=>showConcept(n.node_id));
   for(const r of student.refs.filter(r=>r.material_id.toLowerCase()===value))add(r.node_id+' · '+r.material_id,()=>openRecord(r.record_id))
  }
  add('问星伴　'+value,()=>ask(value))
@@ -341,17 +523,16 @@ document.addEventListener('keydown',e=>{
  if(document.querySelector('dialog[open]'))return;
  if(e.key==='Escape'){
   if(!$('matches').hidden){$('matches').hidden=true;return}
-  if(['record','pair','evidence','student'].includes(view))bar.querySelector('button')?.click();
-  else home();
+  back();
  }
  if(e.key==='/'&&!['INPUT','SELECT'].includes(e.target.tagName)){e.preventDefault();$('query').focus()}
 });
 $('ask').onsubmit=e=>{e.preventDefault();ask($('question').value);$('question').value=''};
 $('pet').onclick=()=>{$('question').focus();notice('试问“谁和他同分不同因？”或“谁需要核实去括号？”')};
-$('compare').onclick=()=>pickPair(student?.id);
+$('compare').onclick=()=>visit({kind:'menu',seed:page.session?.data.id});
 $('sky').onclick=()=>listMode(false);$('list').onclick=()=>listMode(true);
-$('classroom').onchange=()=>{compareIds.clear();setClass(classroom())};
-$('brand').onclick=()=>{listMode(false);compareIds.clear();setClass('')};
+$('classroom').onchange=()=>{setClass(classroom())};
+$('brand').onclick=()=>{listMode(false);setClass('',true)};
 $('help').onclick=()=>$('guide').showModal();
 $('config').onclick=()=>$('settings').showModal();
 $('full').onclick=()=>document.fullscreenElement?document.exitFullscreen():document.documentElement.requestFullscreen();
@@ -361,7 +542,7 @@ $('apply').onclick=()=>{
  if($('online').checked&&!$('key').value){$('key').focus();return}
  config=$('online').checked?{provider:$('provider').value,key:$('key').value,model:$('model').value}:{};
  if(!config.key)$('key').value='';
- $('settings').close();if(student)select(student.id,stage);else home()
+ $('settings').close();if(page.session)select(page.session.data.id,page.stage);else render()
 };
 $('logout').onclick=async()=>{
  cancel();config={};$('key').value='';
@@ -370,7 +551,7 @@ $('logout').onclick=async()=>{
 };
 window.addEventListener('pageshow',event=>{if(event.persisted)location.reload()});
 api('bootstrap').then(data=>{
- roster=data.students;providers=data.providers;
+ books=data.books;roster=data.students;providers=data.providers;
  for(const id of [...new Set(roster.map(s=>s.classroom))].sort())$('classroom').add(new Option(className(id),id));
  for(const [key,p] of Object.entries(providers))$('provider').add(new Option(p.label,key));
  $('provider').onchange();setClass('');

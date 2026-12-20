@@ -35,13 +35,14 @@ body.wide main{grid-template-columns:minmax(0,1fr) clamp(405px,36vw,525px)}
 .modes,#zoom{padding:4px;gap:3px;font-size:13px}
 [aria-pressed=true]{color:#c8e8ff;background:#213757;border:1px solid #3d5886}
 .hud{bottom:18px;color:#b5c7df;font-size:12px}
-.orb{position:absolute;padding:0;border-radius:50%;top:0;left:0;display:block;box-shadow:0 0 16px color-mix(in srgb,var(--tint) 32%,transparent);transition:opacity .25s}
-.orb canvas{display:block;width:100%;height:100%;border-radius:50%}
-.orb img{position:absolute;right:-43%;top:-41%;width:76%}
+.orb{position:absolute;top:0;left:0;display:block;padding:0;width:calc(2 * var(--radius));height:calc(2 * var(--radius));border-radius:50%;border:1px solid #eafaffb5;background:radial-gradient(circle at 43% 40%,#fff,var(--tint) 65%);box-shadow:0 0 7px var(--tint),0 0 17px color-mix(in srgb,var(--tint) 52%,transparent);transition:opacity .25s}
+.orb:after{content:"";position:absolute;inset:-8px;border-radius:50%}
+.sun:before{content:"";position:absolute;inset:-5px;border-radius:50%;border:1px solid var(--tint);opacity:.5}
+.orb:hover:enabled,.orb.active{background:#ecffff;box-shadow:0 0 14px var(--mint)}
 .orb span{position:absolute;left:50%;top:calc(100% + 4px);transform:translateX(-50%);padding:1px 5px;line-height:1.5;font-size:12px;white-space:nowrap;color:#dce9ff;text-shadow:0 1px 4px black;max-width:112px;overflow:hidden;text-overflow:ellipsis}
-.sun:before{position:absolute;content:"";width:155%;height:31%;left:-28%;top:35%;border:1px solid var(--tint);box-shadow:0 0 5px var(--tint);transform:rotate(-25deg);border-radius:50%;opacity:.75}
 .sun span{font-size:15px;font-weight:650;top:115%}
 .orb.faded{opacity:.24}
+.orb.highlight:not(.active){background:var(--mint);box-shadow:0 0 16px var(--mint)}
 .orb:is(.highlight,.active,:hover,:focus){outline:1px solid var(--mint);outline-offset:5px;z-index:2;opacity:1}
 .orb:is(.highlight,.active,:hover,:focus) span{color:var(--mint);background:#0b1c32;top:calc(100% + 10px);border:1px solid #68e4ee77;border-radius:7px}
 .compact:not(.sun):not(:hover,:focus) span{display:none}
@@ -75,11 +76,10 @@ aside{min-height:0;min-width:0;display:flex;flex-direction:column;border-left:1p
 .actions button,.pill{border:1px solid #304766;background:#182b48;color:#cce8ff;font-size:12px;border-radius:22px;padding:5px 10px}
 .pill{display:inline-block;margin:2px}
 .warm{color:#ffd28e}.cool{color:var(--mint)}
-.student,.issue,.step{width:100%;text-align:left;justify-content:space-between;padding:11px 5px;border-bottom:1px solid var(--line);border-radius:0;gap:10px;overflow-wrap:anywhere}
-.student img{width:32px}.student strong{margin-right:auto}
-.student.active,.step.active,.issue.active{background:#15364c;color:#94f4ec}
-.issue small,.student small{flex:none}.step{display:block;padding:10px;border-left:2px solid #466287}
-.step.active{border-left-color:var(--mint)}.step small{display:block}
+.student{width:100%;text-align:left;justify-content:space-between;padding:11px 5px;border-bottom:1px solid var(--line);border-radius:0;gap:10px;overflow-wrap:anywhere}
+.student strong{margin-right:auto}
+.student.active{background:#15364c;color:#94f4ec}
+.student small{flex:none}
 details{padding:8px 0}summary{cursor:pointer;color:#a1d7fd;font-size:13px}
 pre{white-space:pre-wrap;overflow-wrap:anywhere;font:16px/1.7 "Cambria Math","Microsoft YaHei",sans-serif;margin:8px 0}
 .work{font:17px/1.8 "Cambria Math","Microsoft YaHei",sans-serif;padding:2px 6px;overflow-wrap:anywhere;white-space:pre-wrap}
@@ -105,3 +105,39 @@ aside{border-left:none;border-top:1px solid var(--line)}
 }
 @media(max-width:560px){h1,#full{display:none}#brand{font-size:16px}nav button,nav a{padding:6px}nav{gap:2px}#count{font-size:11px}#brand svg{width:30px}.stat{grid-template-columns:102px 1fr 50px}}
 @media(max-height:610px) and (max-width:870px){main,body.wide main{grid-template-rows:37% 63%}#scope,.hud{display:none}}
+
+#reader{display:flex;flex:1;min-height:0}
+#panel{min-width:0}
+#tree{position:relative;width:24%;max-width:124px;overflow:auto;padding:14px 6px 24px;border-right:1px solid var(--line);scrollbar-width:thin;scrollbar-color:#496082 transparent;background:#050e1d4d}
+.twig{position:relative;min-width:66px}
+.twig .twig{padding-left:12px}
+.twig .twig:before,.twig .twig:after{content:"";position:absolute;left:5px;top:0;width:1px;height:100%;background:#37577b}
+.twig .twig:last-child:before{height:19px}
+.twig .twig:after{width:9px;top:18px;height:1px}
+.leaf{position:relative;justify-content:start;color:#adc3df;padding:6px 3px 6px 0;font-size:12px;white-space:nowrap;max-width:100%;overflow:hidden;display:block;text-align:left;text-overflow:ellipsis;line-height:24px}
+.leaf:before{content:"";display:inline-block;width:7px;height:7px;margin:0 6px 1px 2px;border-radius:50%;background:#6388ac;box-shadow:0 0 6px #558fdd}
+.leaf[aria-current=true]{opacity:1;background:#144050;color:var(--mint)}
+.leaf[aria-current=true]:before{background:var(--mint);box-shadow:0 0 7px var(--mint)}
+.keyword{display:inline;text-align:left;padding:0 1px;border-radius:3px;line-height:1.95;text-decoration:underline;text-underline-offset:4px;text-decoration-color:#70dacfaa;color:#98f3ec;overflow-wrap:anywhere}
+.keyword:hover:enabled{background:#3fc6bc30;color:#cbfffb}
+.card.option{width:100%;display:block;text-align:left;padding:16px}
+.option strong{color:var(--mint);font-size:16px}
+.option p{margin:4px 0 0}
+.card>.row:first-child{margin-bottom:10px}
+.card>.row>strong,.row>.keyword{min-width:0;overflow-wrap:anywhere}
+.card>.row>.link,.row>small{flex:none}
+a.block{display:block}
+.answer{overflow-wrap:anywhere}
+.pair select{width:100%}
+#tree:not([hidden])+#panel{padding-inline:12px}
+#tree:not([hidden])+#panel .stat{grid-template-columns:minmax(78px,102px) minmax(12px,1fr) 47px}
+@media(max-width:1100px){
+ #tree:not([hidden])+#panel .card>.row,#tree:not([hidden])+#panel .metric{flex-wrap:wrap}
+ #tree:not([hidden])+#panel .stat{grid-template-columns:1fr 48px}
+ #tree:not([hidden])+#panel .stat i{grid-row:2;grid-column:1/-1}
+}
+@media(max-width:560px){
+ .orb.compact:not(.sun):not(:hover,:focus) span,.orb.highlight:not(.active,:focus,:hover) span{display:none}
+ .pair .card{padding:9px}
+ .pair .card button{max-width:100%;overflow-wrap:anywhere}
+}

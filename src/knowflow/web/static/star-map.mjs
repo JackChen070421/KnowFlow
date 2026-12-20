@@ -590,7 +590,7 @@ export function mountStars(container,root,graph,questions,stories={},appendSourc
   if(!signal.aborted&&!frameId&&(flight||spin||animated)&&!document.hidden)frameId=requestAnimationFrame(tick)
  }
  function fly(v,instant=false){
-  if(reduced||instant){flight=null;view=v;render()}
+  if(reduced||instant||student?.motion?.()===false){flight=null;view=v;render()}
   else {
    flight={from:view,to:v,start:null,duration:active?820:650,progress:0};
    render()

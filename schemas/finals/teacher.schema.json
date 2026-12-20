@@ -19,6 +19,22 @@
     "key": {"type":"string","maxLength":256}
   },
   "$defs": {
+    "comparisonSummary": {
+      "type":"object","additionalProperties":false,"required":["records","rate","issues"],
+      "properties":{
+        "records":{"type":"integer","minimum":0},
+        "rate":{"type":["number","null"]},
+        "issues":{"type":"array","maxItems":2,"items":{
+          "type":"object","required":["skill","label","category"],"additionalProperties":false,
+          "properties":{"skill":{"type":"string"},"label":{"type":"string"},"category":{"type":"string"}}
+        }}
+      }
+    },
+    "group": {
+      "type":"object","required":["skill","label","ids"],"additionalProperties":false,
+      "properties":{"skill":{"type":"string"},"label":{"type":"string"},
+        "ids":{"type":"array","minItems":2,"uniqueItems":true,"items":{"type":"string"}}}
+    },
     "behavior": {
       "type":"object","required":["days","topics"],"additionalProperties":false,
       "properties":{"days":{"enum":[7,30]},"topics":{"type":"array","items":{

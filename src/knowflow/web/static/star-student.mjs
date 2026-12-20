@@ -263,6 +263,10 @@ export function studentStars(source,showGrowth=false){
       tag('p',issue.action),tag('small','依据记录 · '+issue.evidence_ids.join('、')));
      body.append(box);
     }
+    if(!replay)body.append(button('查看完整学习报告 →',()=>{
+     popup.close();
+     window.dispatchEvent(new CustomEvent('kf-report',{detail:{topic:active.id,indicator:issues[0].root_indicator}}));
+    }));
    })));
    if(!growth&&lit(active))$('mine').append(tag('small',passed.has(active.id)?'✦ 自测通过':'✦ 已点亮'));
   }

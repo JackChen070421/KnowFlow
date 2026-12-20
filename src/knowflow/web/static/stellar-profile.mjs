@@ -15,6 +15,10 @@ export function drawProfile({body,bar,tag,button,progress,rows,state,focus,label
  intro.append(tag('small','我的学习概况'),tag('h2',total+' 份有效作答'),
   tag('p',all?.rank?'班级第 '+all.rank+' 名 · 共 '+all.count+' 人参与':'暂无正式排名'));
  hero.append(gauge,intro);body.append(hero);
+ const report=tab=>window.dispatchEvent(new CustomEvent('kf-report',{detail:{tab}}));
+ const links=tag('div',null,'actions');
+ links.append(button('学习诊断',()=>report('diagnosis')),button('补充对比',()=>report('compare')),button('学习建议',()=>report('plan')));
+ body.append(links);
  const charts=tag('div',null,'charts');
  function chart(title,items){
   const box=tag('section',null,'chart');box.append(tag('b',title));

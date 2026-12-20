@@ -159,6 +159,7 @@ def test_read_only_teacher_and_student(batch, tmp_path):
     teacher = project(data, Account("a", "teacher", None, "A"))
     assert len(teacher["attempts"]) == 11
     assert "materials" not in teacher and "star_progress" not in teacher
+    assert "student_report" not in teacher
     auth = AuthStore(tmp_path / "users.json", "D01")
     assert auth.student_display_names() == {}
     auth.update_profile("D01", {"display_name": "小满"})
@@ -191,6 +192,11 @@ def test_read_only_teacher_and_student(batch, tmp_path):
         result = json.loads(body)
         assert code == 200 and result["quality"] is None
         progress = result["star_progress"]
+        report = result["student_report"]
+        assert "D02" not in json.dumps(report)
+        assert set(report["trace"]) == {
+            r["record_id"] for r in result["attempts"] if r["decision"] == "included"
+        }
         assert progress["student_id"] == "D01" and "D02" not in json.dumps(progress)
         own = {r["record_id"] for r in finals.records(data, student_id="D01")}
         assert all(set(issue["evidence_ids"]) <= own for issue in progress["issues"])
@@ -203,7 +209,7 @@ def test_read_only_teacher_and_student(batch, tmp_path):
             finals.records(data, student_id="D01")
         )
         evaluation = project(dict(data, dataset_id=finals.EVAL), Account("D01", "student", "D01", "A"))
-        assert "star_progress" not in evaluation
+        assert "star_progress" not in evaluation and "student_report" not in evaluation
         assert {r["student_id"] for r in result["attempts"]} == {"D01"}
         assert all("flags" not in r for r in result["attempts"])
         client.request("POST", "/api/feedback", body=b"{}")

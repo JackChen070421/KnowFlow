@@ -238,3 +238,34 @@
  nav{gap:0}
  nav button.icon,nav button,#rankToggle{width:29px}
 }
+
+/* Keep the report visible without overlapping the search bar or rank controls. */
+.student-map header:has(#studyReport:not([hidden])) #finder:not(:focus-within){
+ position:relative;left:auto;transform:none;margin-left:auto;margin-right:auto;flex:1;min-width:0;max-width:400px
+}
+.student-map header:has(#studyReport:not([hidden])) nav{margin-left:0}
+#studyReport{border:1px solid #70d9de69;color:#a2f4eb;background:linear-gradient(120deg,#143c4c,#192d50);width:auto;padding:0 12px;font-weight:600}
+#studyReport span{display:inline}
+#studyReport:hover{background:#22506c}
+@container atlas (min-width:661px){
+ .student-map header:has(#studyReport:not([hidden])) #finder:focus-within{position:relative;left:auto;transform:none;margin-inline:auto;flex:1;min-width:0;max-width:400px}
+ .student-map #query{min-width:0}
+}
+@container atlas (max-width:900px){
+ #studyReport{padding:0 8px}
+ .student-map #finder kbd{display:none}
+}
+@container atlas (max-width:660px){
+ .student-map header:has(#studyReport:not([hidden])) #finder:not(:focus-within){flex:0 0 32px;margin:0 0 0 auto}
+ #studyReport{font-size:13px;padding:0 5px;white-space:nowrap}
+ #studyReport .ic{display:none}
+}
+@container atlas (max-width:410px){
+ .student-map header{--gutter:6px;gap:2px}
+ .student-map nav{gap:0}
+ .student-map nav button.icon,.student-map #rankToggle,.student-map #all,.student-map #pre{width:28px}
+}
+@container atlas (max-width:360px){
+ .student-map #fullscreen{display:none}
+ .student-map nav button.icon,.student-map #rankToggle,.student-map #all,.student-map #pre{width:26px}
+}

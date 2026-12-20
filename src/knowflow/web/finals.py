@@ -52,6 +52,8 @@ def project(data, account, display_names=None, allowed=None):
     if data["dataset_id"] == PUBLIC and account.role == "student" and account.student_id:
         progress = formal_progress(data, account.student_id, display_names)
         if progress is not None:
-            progress.update(star_diagnosis(data, account.student_id))
+            diagnosis = star_diagnosis(data, account.student_id, with_report=True)
+            result["student_report"] = diagnosis.pop("student_report")
+            progress.update(diagnosis)
             result["star_progress"] = progress
     return result

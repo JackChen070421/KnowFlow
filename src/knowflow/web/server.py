@@ -35,6 +35,9 @@ ASSETS = {
     "/teacher.css": "text/css",
     "/finals.js": "text/javascript",
     "/stellar.css": "text/css",
+    "/student-report.mjs": "text/javascript",
+    "/student-report.css": "text/css",
+    "/report-core.mjs": "text/javascript",
     "/stellar-profile.mjs": "text/javascript",
     "/companion.mjs": "text/javascript",
     "/companion-practice.mjs": "text/javascript",
@@ -143,13 +146,14 @@ def create_server(
     auth: AuthStore | None = None,
     thresholds_provider=None,
     finals: bool = False,
+    journal_path: Path | None = None,
 ) -> ThreadingHTTPServer:
     journal = None
     workspace = None
     if finals and auth is not None and snapshot["dataset_id"] == "finals-public":
         from knowflow.web.teacher_workspace import Workspace
 
-        journal = Journal(repo_root() / "data/learning/finals-public/companion.sqlite3")
+        journal = Journal(journal_path or repo_root() / "data/learning/finals-public/companion.sqlite3")
         workspace = Workspace(snapshot, auth, journal)
     if not finals:
         training = TrainingStore(repo_root() / 'data/training' / snapshot['meta']['dataset_id'], snapshot)
@@ -450,6 +454,9 @@ def create_server(
                 self.json({"error": "仅允许本机访问。"}, 403)
                 return
             path = unquote(urlsplit(self.path).path)
+            if path == "/favicon.ico":
+                self.respond(b"", "image/x-icon", 204)
+                return
             if path in PUBLIC_PAGES:
                 page = (STATIC / "login.html").read_text(encoding="utf-8")
                 if finals:

@@ -104,7 +104,7 @@ export function guide(q){
  if(/设置|密钥|key/i.test(q))return '点星图右上角「使用帮助」旁的齿轮，进入「设置」。可以在这里调整讲解偏好，选择模型厂商并填入自己的 API Key。';
  if(/排名|班级/.test(q))return '打开「我的知识星图」，在班级排行榜里查看本人名次和同班分段。学伴自测不会改变排名。';
  if(/点亮|荒漠|星球/.test(q))return '在「我的知识星图」打开「星球生长」，选择测验阶段，展开「查看依据记录」。学伴的自测只用于回顾。';
- if(/画像|记忆|统计/.test(q))return '点题库右侧的人像图标，查看分主题得分、各次测验和长期记忆。点一条记忆就能回到那次对话。';
+ if(/画像|记忆|统计/.test(q))return '点学习报告右侧的人像图标，查看分主题得分、各次测验和长期记忆。点一条记忆就能回到那次对话。';
  return '在星图选一个知识点，点星伴提问。点虚线词进入子对话，点圆圈切换卡片。帮助左侧的文档图标可进入作答核查，输入记录编号查看依据。';
 }
 // Short explanations of the reasoning behind each step, independent of textbook locators.
@@ -292,4 +292,71 @@ export function prepareReply({question,history,topic,parent,forced,style='简明
  if(pair&&!answer.includes(pair.reason))answer=pair.reason+'\n\n'+answer;
  return {id,answer,request:{topic:id,style:chosen,intent,retake,focusHint:hint,
   parentTopic:comparing?parentTopic:undefined,bridgeTopic:pair?undefined:bridge?.id}};
+}
+
+// A narrow local tutor for one-variable linear steps. Only parse a complete expression;
+// multi-variable, compound, story and ambiguous questions stay with the ordinary tutor.
+const flipped={'<':'>','>':'<','≤':'≥','≥':'≤','=':'='};
+const fmt=n=>String(n).replace('-','−');
+function fraction(n,d){
+ if(d<0){n=-n;d=-d}
+ let a=Math.abs(n),b=d;
+ while(b)[a,b]=[b,a%b];
+ return fmt(n/a)+(d===a?'':'/'+(d/a));
+}
+function cleanMath(q){
+ return q.replace(/\s+/g,'').replace(/[−－]/g,'-').replace(/＋/g,'+').replace(/＝/g,'=')
+  .replace(/＜/g,'<').replace(/＞/g,'>').replace(/>=/g,'≥').replace(/<=/g,'≤').toLowerCase();
+}
+function linearStep(q){
+ const m=cleanMath(q).match(/^(?:请|帮我|请问|解一下|解|算一下|求解|这道题|不等式|方程|怎么解|[:：，,])*([+-]?\d{0,5})x([+-]\d{1,5})?([<>=≤≥])([+-]?\d{1,6})(?:怎么解|怎么做|怎么求|如何解|怎么移项|解一下|求解|的解是什么|[？?。！!，,])*$/);
+ if(!m)return null;
+ const a=Number(['','+','-'].includes(m[1])?m[1]+'1':m[1]);
+ if(!a)return null;
+ const b=Number(m[2]||0),c=Number(m[4]),op=m[3],sign=a<0?flipped[op]:op;
+ const lead=a===1?'':a===-1?'−':fmt(a);
+ return {a,b,c,op,sign,lead,result:'x '+sign+' '+fraction(c-b,a)};
+}
+export function mathReply(question,path=[]){
+ const input=cleanMath(question);
+ let step=linearStep(question);
+ const submission=/^x[<>=≤≥][+-]?\d{1,6}[？?。！!]*$/.test(input)&&path.at(-1)?.answer.startsWith('算式讲解 · ');
+ const first=step&&!submission;
+ if(!first){
+  const base=path.findLastIndex((e,i)=>linearStep(e.question)&&
+   (!i||!/^x[<>=≤≥][+-]?\d{1,6}[？?。！!]*$/.test(cleanMath(e.question))||!path[i-1].answer.startsWith('算式讲解 · ')));
+  if(base<0||path.length-base>5||path.slice(base).some(e=>!e.answer.startsWith('算式讲解 · ')))return null;
+  step=linearStep(path[base].question);
+ }
+ const {a,b,c,op,sign,lead,result}=step;
+ const id=op==='='?'C-010':a<0?'C-017':'C-018';
+ const start='算式讲解 · '+lead+'x'+(b<0?' − '+(-b):b>0?' + '+b:'')+' '+op+' '+fmt(c)+'\n';
+ const why=op==='='?'等式两边同时除以同一个非零数，等式仍成立。':
+  a<0?'同除以负数，两数的大小顺序会反过来。比如 2 < 6，同除以 −2 后，−1 > −3。':
+  '同除以正数，两数的大小顺序保持不变。';
+ const solve=[];
+ if(b)solve.push('两边同时'+(b>0?'减去 ':'加上 ')+Math.abs(b)+'，得到 '+lead+'x '+op+' '+fmt(c-b)+'。');
+ if(a!==1)solve.push('两边同除以 '+fmt(a)+'。'+why);
+ solve.push('所以 '+result+'。');
+ if(first)return {id,answer:start+solve.join('\n')};
+ const reply=input.match(/^(?:所以|我算的|我得到|我算出|答案|应该|是|那|我觉得|写成)*x([<>=≤≥])([+-]?\d{1,6})(?:\/(\d{1,6}))?(?:对吗|吗|对不对|[?？。！!])*$/);
+ if(reply){
+  const denom=Number(reply[3]||1);
+  if(!denom)return {id,answer:start+'分母不能为零，再检查一下除数。'};
+  const right=Number(reply[2])*a===(c-b)*denom;
+  const note=reply[1]===sign?(right?'对，关系符号和结果都正确。':'关系符号正确，再检查右边的计算。'):
+   right?'数值算对了，再检查关系符号。':'关系符号和右边的数值都需要检查。';
+  return {id,answer:start+note+'\n'+why+'\n核对结果为 '+result+'。'};
+ }
+ if(/^(?:那|这一步|这里|为啥|为什么|我|再|没|还是|怎么|能不能|不明白|不懂|换个|讲讲|给我).{0,15}$/.test(input)&&
+    /反向|变号|方向|为什么[？?呢]*$|没懂|不明白|没听懂|怎么验|换个例子/.test(input)&&!topicFor(input.replace(/不等号|反向|变向/g,''))){
+  if(/怎么验/.test(input)){
+   const x=sign==='='?(c-b)/a:sign==='<'||sign==='≤'?Math.ceil((c-b)/a)-1:Math.floor((c-b)/a)+1;
+   const left=sign==='='?c:a*x+b;
+   return {id,answer:start+'把 '+(sign==='='?result:'x = '+fmt(x))+' 代入原式，得到 '+fmt(left)+' '+op+' '+fmt(c)+'，成立。'+
+    (op==='='?'':'这可以检查方向。完整解集还要根据变形规则确定。')};
+  }
+  return {id,answer:start+why+'\n这道题的系数是 '+fmt(a)+'，所以 '+result+'。'};
+ }
+ return null;
 }

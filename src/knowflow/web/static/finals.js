@@ -97,7 +97,15 @@ function show(data) {
   } else if (data.dataset_id === 'finals-public') {
     enableMap(data.questions, data.role === 'student' ? data.star_progress : null);
     if (data.star_progress) {
-      companionSettings = import('./companion.mjs').then(({mount})=>mount(data.star_progress, data.attempts.map(({node_id,decision,score,max_score}) => ({node_id,decision,score,max_score}))))
+      const companion = import('./companion.mjs');
+      const learning = Promise.all([import('./report-core.mjs'),import('./student-report.mjs')])
+        .then(([{makeReport},{mountReport}])=>{
+          const report=makeReport(data.student_report,data.attempts);
+          mountReport(report,data.questions,data.star_progress,
+            async ()=>(await companion).readHistory(data.star_progress.student_id));
+          return report;
+        });
+      companionSettings = Promise.all([companion,learning]).then(([{mount},report])=>mount(data.star_progress, data.attempts.map(({node_id,decision,score,max_score}) => ({node_id,decision,score,max_score})),report))
         .catch(()=>{ add(document.querySelector('main'),'p','学伴加载失败，请刷新后再试。'); });
     }
     document.body.classList.add('loading-map');

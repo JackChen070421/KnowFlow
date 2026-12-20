@@ -1,6 +1,9 @@
 import {starTemplate} from './star-template.mjs';
 import {createNetwork,className} from './teacher-network.mjs';
-import {tag,btn,box,small,pct,title,concepts,concept,chain,personalSky,statsCard,answerCard,summarize,matchingIds,readings,addBranch} from './teacher-evidence.mjs';
+import {
+ tag,btn,box,small,pct,title,concepts,concept,chain,personalSky,statsCard,answerCard,
+ summarize,matchingIds,readings,addBranch,comparisonGroups,comparisonPair
+} from './teacher-evidence.mjs';
 
 const $=id=>document.getElementById(id);
 const panel=$('panel'),bar=$('bar'),host=$('star-host');
@@ -48,7 +51,7 @@ async function api(op,payload,signal){
   headers:{'Content-Type':'application/json','X-KnowFlow-Teacher':'1'},body:payload?JSON.stringify(payload):undefined});
  if(res.status===401){location.replace('/login');throw Error('登录已过期')}
  const data=await res.json();
- if(!res.ok)throw Error(data.error||'查询未完成，请重试。');
+ if(!res.ok)throw Object.assign(Error(data.error||'查询未完成，请重试。'),{status:res.status});
  return data
 }
 async function load(fn,done){
@@ -79,8 +82,31 @@ function back(){
  if(historyStack.length)visit(historyStack.pop(),true);
  else setClass('',true);
 }
+function sidebar(open){
+ if(!open&&page?.playing){
+  page.scroll=panel.scrollTop;
+  cancel();
+  render();
+ }
+ const label=open?'收起侧边栏':'展开侧边栏';
+ $('sidebar').hidden=!open;
+ $('pet').setAttribute('aria-expanded',String(open));
+ $('pet').setAttribute('aria-label',label);
+ $('pet').title=label;
+}
+function overview(){
+ $('question').value='';
+ setClass('',true);
+}
+function closeButton(){
+ const close=btn('×',overview,'close-overview');
+ close.title='关闭并返回全部班级概览';
+ close.setAttribute('aria-label',close.title);
+ return close;
+}
 function setClass(cid,reset=false){
- if(reset)historyStack.length=0;
+ sidebar(true);
+ if(reset){historyStack.length=0;networkClass=undefined}
  visit({kind:'home',cid,stage:'formal'},reset);
 }
 function switchMap(toPersonal){
@@ -110,6 +136,7 @@ function syncMap(){
    sky?.dispose();skyStudent=s;
    sky=personalSky(host,s,id=>{
     if(!personal||skyStudent!==s)return;
+    sidebar(true);
     if(id)showConcept(id);
     else openBranch(session,session.root);
    },motion);
@@ -133,7 +160,7 @@ function render(){
  if(s){
   const phases=[['first','仅 N01'],['formal','正式测验']];
   if(s.has_supplement)phases.push(['combined','含 N03 复核']);
-  bar.append(options(phases,stage,value=>select(s.id,value),'诊断阶段'));
+  bar.append(box('bar-tools',options(phases,stage,value=>select(s.id,value),'诊断阶段'),closeButton()));
  }
  $('scope').replaceChildren(small(s?display(s.id)+' · '+stageName(stage):classroom()?className(classroom()):'全部授权班级'),
   btn(config.key?'AI 辅助':'本机规则',()=>$('config').click()));
@@ -145,7 +172,10 @@ function render(){
 }
 function home(){
  const {reply,marked}=page,list=scope();
- bar.append(tag('strong',reply?'星伴查询':classroom()?className(classroom()):'班级概览'),small(list.length+' 名学生'));
+ const heading=tag('strong',reply?'星伴查询':classroom()?className(classroom()):'班级概览');
+ const count=small(list.length+' 名学生');
+ if(classroom()||reply)bar.append(box('class-caption',heading,count),closeButton());
+ else bar.append(heading,count);
  if(reply){
   panel.append(box('insight',tag('b','✦ 星伴查询'),paragraph(reply.message),btn('清除筛选',()=>setClass(classroom()))));
  }else{
@@ -384,10 +414,13 @@ function startPicker(mode){
  const a=mode==='same'?'':seed||'';
  const next={kind:'picker',mode,a,b:'',skills:[],marked:a?[a]:null};
  if(mode==='similar'){
-  load(signal=>api('groups',{classroom:classroom(),stage},signal),d=>visit({...next,groups:d.groups}));
+  const ids=scope().map(s=>s.id);
+  load(signal=>comparisonGroups(api,ids,{classroom:classroom(),stage},signal),
+   groups=>visit({...next,groups}));
  }else visit(next)
 }
 function choose(id){
+ sidebar(true);
  if(page.kind!=='picker')return select(id);
  const {mode,a,b}=page;
  if(mode==='pair'){
@@ -446,7 +479,7 @@ function picker(){
 }
 function compare(a,b,lead=''){
  if(!a||!b||a===b){notice('请选择两名不同的学生。');return}
- load(signal=>api('compare',{student:a,peer:b,stage:page.stage},signal),d=>{
+ load(signal=>comparisonPair(api,a,b,{classroom:classroom(),stage:page.stage},signal),d=>{
   visit({kind:'pair',a,b,lead,items:d.items,summaries:d.summaries,marked:[a,b],idx:0})
  })
 }
@@ -505,7 +538,7 @@ function suggestions(){
  const value=$('query').value.trim().toLowerCase(),matches=$('matches');
  matches.replaceChildren();matches.hidden=!value;if(!value)return;
  function add(text,fn){
-  matches.append(btn(text,()=>{matches.hidden=true;$('query').value='';fn()},''))
+  matches.append(btn(text,()=>{matches.hidden=true;$('query').value='';sidebar(true);fn()},''))
  }
  for(const s of scope().filter(s=>(s.id+' '+s.name).toLowerCase().includes(value)).slice(0,7))add(display(s.id)+' · '+className(s.classroom),()=>choose(s.id));
  const student=page.session?.data;
@@ -528,11 +561,11 @@ document.addEventListener('keydown',e=>{
  if(e.key==='/'&&!['INPUT','SELECT'].includes(e.target.tagName)){e.preventDefault();$('query').focus()}
 });
 $('ask').onsubmit=e=>{e.preventDefault();ask($('question').value);$('question').value=''};
-$('pet').onclick=()=>{$('question').focus();notice('试问“谁和他同分不同因？”或“谁需要核实去括号？”')};
-$('compare').onclick=()=>visit({kind:'menu',seed:page.session?.data.id});
+$('pet').onclick=()=>sidebar($('sidebar').hidden);
+$('compare').onclick=()=>{sidebar(true);visit({kind:'menu',seed:page?.session?.data.id})};
 $('sky').onclick=()=>listMode(false);$('list').onclick=()=>listMode(true);
 $('classroom').onchange=()=>{setClass(classroom())};
-$('brand').onclick=()=>{listMode(false);setClass('',true)};
+$('brand').onclick=overview;
 $('help').onclick=()=>$('guide').showModal();
 $('config').onclick=()=>$('settings').showModal();
 $('full').onclick=()=>document.fullscreenElement?document.exitFullscreen():document.documentElement.requestFullscreen();
@@ -551,7 +584,7 @@ $('logout').onclick=async()=>{
 };
 window.addEventListener('pageshow',event=>{if(event.persisted)location.reload()});
 api('bootstrap').then(data=>{
- books=data.books;roster=data.students;providers=data.providers;
+ books=data.books||[];roster=data.students;providers=data.providers;
  for(const id of [...new Set(roster.map(s=>s.classroom))].sort())$('classroom').add(new Option(className(id),id));
  for(const [key,p] of Object.entries(providers))$('provider').add(new Option(p.label,key));
  $('provider').onchange();setClass('');

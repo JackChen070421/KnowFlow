@@ -129,7 +129,7 @@ export function createNetwork(el,choose){
  host.onpointermove=e=>{
   if(!drag)return;
   const x=e.clientX-drag.x,y=e.clientY-drag.y;
-  view=drag.pan?{...view,x:view.x-x/scale/view.k,y:view.y-y/scale/view.k}:rotateCamera(view,null,x*.005,y*.004);
+  view=drag.pan?{...view,x:view.x-x/scale/view.k,y:view.y-y/scale/view.k}:rotateCamera(view,null,-x*.005,y*.0045);
   drag.x=e.clientX;drag.y=e.clientY;paint();
  };
  host.onlostpointercapture=()=>{drag=null};

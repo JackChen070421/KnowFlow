@@ -28,12 +28,7 @@ export const starTemplate=`<div class="atlas"><div class="shell">
 </defs></svg>
 <header>
  <button id="brand" aria-label="KnowFlow · 返回星图全景">
-  <svg viewBox="0 0 42 42" aria-hidden="true">
-   <defs><linearGradient id="shine" x1="0" y1="1" x2="1" y2="0"><stop stop-color="#57ecfa"/><stop offset="1" stop-color="#9a9cff"/></linearGradient></defs>
-   <path fill="url(#shine)" d="M21 6c1.8 11 4 13 15 15-11 2-13 4-15 15-2-11-4-13-15-15C17 19 19 17 21 6"/>
-   <ellipse cx="21" cy="21" rx="22" ry="9" transform="rotate(-40 21 21)" stroke="url(#shine)" fill="none" stroke-width="1.8"/>
-   <circle cx="33" cy="6" r="2.7" fill="#e5f6ff"/>
-  </svg>KnowFlow
+  <img src="/favicon.svg" alt="">KnowFlow
  </button>
  <span class="divider"></span><h1>数学知识星图</h1>
  <div id="finder">

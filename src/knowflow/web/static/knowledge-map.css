@@ -25,7 +25,7 @@ header,nav,#finder label,.toolbar,.modes,#utilities,.hud,#zoom,#legend,.top,.lin
 header{height:var(--header);padding:0 var(--gutter);gap:10px;position:relative;z-index:5;background:#070d1c;border-bottom:1px solid #809fd122;white-space:nowrap}
 #brand{font:650 22px/1.2 "Segoe UI",sans-serif;letter-spacing:-.7px;gap:9px}
 #brand:hover{background:none}
-#brand svg{width:36px;height:36px}
+#brand img{width:36px;height:36px}
 nav{margin-left:auto;color:#c8d4e8;gap:6px}
 nav button{height:36px;padding:0 10px}
 nav .ic{width:19px;height:19px}
@@ -213,7 +213,7 @@ summary{color:var(--ice);cursor:pointer}
 @container atlas (max-width:660px){
  .shell{--header:56px;--gutter:12px}
  #brand{font-size:17px;gap:5px}
- #brand svg{width:29px;height:29px}
+ #brand img{width:29px;height:29px}
  header{gap:4px}
  nav{gap:2px}
  nav .divider,#finder kbd{display:none}

@@ -208,19 +208,6 @@ small {
   padding: 24px
 }
 
-.brand-symbol {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 40px;
-  height: 40px;
-  background: #a6d9c4;
-  color: var(--deep);
-  border-radius: 12px;
-  font-size: 25px;
-  font-weight: 700
-}
-
 .app-shell {
   display: grid;
   grid-template-columns: 224px minmax(0, 1fr);

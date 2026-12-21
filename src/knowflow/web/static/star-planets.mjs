@@ -63,27 +63,31 @@ export function sphereTexture(which){
  g.putImageData(image,0,0);
  return c
 }
-export function createPlanets({topics,ctx,fx,haze,ring,rgba,inFrame,camera,score,learned,reduced,requestTick,growth,byId}){
-const globes=topics.map(t=>sphereTexture(Number(t.id.slice(1))));
-function planetRing(g,x,y,r,color,front,tilt){
- g.save();g.translate(x,y);g.rotate(tilt);
- for(const [scale,alpha,width] of [[1.40,.42,.022],[1.53,.61,.115],[1.66,.82,.02],[1.73,.36,.045],[1.91,.58,.014]]){
-  g.beginPath();g.ellipse(0,0,r*scale,r*.267*scale,0,front?0:Math.PI,front?Math.PI:tau);
-  g.lineWidth=Math.max(.35,r*width);g.strokeStyle=rgba(color,front?alpha:alpha*.55);g.stroke()
+export function createGlobePainter(rgba){
+ const globes=[];
+ function planetRing(g,x,y,r,color,front,tilt){
+  g.save();g.translate(x,y);g.rotate(tilt);
+  for(const [scale,alpha,width] of [[1.40,.42,.022],[1.53,.61,.115],[1.66,.82,.02],[1.73,.36,.045],[1.91,.58,.014]]){
+   g.beginPath();g.ellipse(0,0,r*scale,r*.267*scale,0,front?0:Math.PI,front?Math.PI:tau);
+   g.lineWidth=Math.max(.35,r*width);g.strokeStyle=rgba(color,front?alpha:alpha*.55);g.stroke()
+  }
+  g.restore()
  }
- g.restore()
+ return function globe(g,x,y,r,which,tint,roll,light=1){
+  g.save();g.globalAlpha*=light;
+  const belt=which===1||which===2;
+  if(belt)planetRing(g,x,y,r,tint,false,roll);
+  globes[which]??=sphereTexture(which);
+  g.drawImage(globes[which],x-r,y-r,2*r,2*r);
+  g.strokeStyle=rgba(tint,.6);g.lineWidth=.65;
+  g.beginPath();g.arc(x,y,r,0,tau);g.stroke();
+  if(belt)planetRing(g,x,y,r,tint,true,roll);
+  g.restore()
+ }
 }
-function globe(g,x,y,r,which,tint,roll,light=1){
- g.save();g.globalAlpha*=light;
- const type=topics[which].id;
- const belt=type==='T01'||type==='T02';
- if(belt)planetRing(g,x,y,r,tint,false,roll);
- g.drawImage(globes[which],x-r,y-r,2*r,2*r);
- g.strokeStyle=rgba(tint,.6);g.lineWidth=.65;
- g.beginPath();g.arc(x,y,r,0,tau);g.stroke();
- if(belt)planetRing(g,x,y,r,tint,true,roll);
- g.restore()
-}
+
+export function createPlanets({topics,ctx,fx,haze,ring,rgba,inFrame,camera,score,learned,reduced,requestTick,growth,byId}){
+const globe=createGlobePainter(rgba);
 function topicRadius(p){
  const {canvasW,canvasH,view}=camera();
  const factor=clamp(Math.min(canvasW/945,canvasH/585),.72,1.24);
@@ -99,7 +103,7 @@ function paintPlanet(t,alpha,lum){
  haze(ctx,x,y,r*3.25,color,(.11+v*v*.37)*lum);
  haze(ctx,x,y,r*1.4,color,.68*v*lum);
  ctx.fillStyle='#060b1d';ctx.beginPath();ctx.arc(x,y,r,0,tau);ctx.fill();
- globe(ctx,x,y,r,topics.indexOf(t),color,(i===1?-.36:.28)+.23*Math.sin(view.az),(.32+.68*v)*Math.min(1,lum*1.24));
+ globe(ctx,x,y,r,i,color,(i===1?-.36:.28)+.23*Math.sin(view.az),(.32+.68*v)*Math.min(1,lum*1.24));
  if(t===hover||t===focus)ring(x,y,r+6,color,.44,1,0,.82);
  ctx.restore()
 }
@@ -194,7 +198,7 @@ function celebrate(now){
  if(t>.5){
   const k=(t-.5)*2,f=Math.sin(k*Math.PI)**2,r=topicRadius(h);
   fx.globalCompositeOperation='source-over';fx.globalAlpha=f;
-  globe(fx,h.x,h.y,r*(1+f*.095),topics.indexOf(h),color,(h.id==='T01'?-.36:.28)+.23*Math.sin(view.az));
+  globe(fx,h.x,h.y,r*(1+f*.095),Number(h.id.slice(1)),color,(h.id==='T01'?-.36:.28)+.23*Math.sin(view.az));
   fx.globalCompositeOperation='lighter';fx.globalAlpha=f*.64;
   haze(fx,h.x,h.y,r*2.35,color,.52);fx.lineWidth=1.2;fx.strokeStyle=color;
   fx.beginPath();fx.arc(h.x,h.y,r+32*k,0,tau);fx.stroke()

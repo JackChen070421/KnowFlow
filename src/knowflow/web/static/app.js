@@ -2937,7 +2937,7 @@ async function init() {
     readWork();
     render();
   } catch (e) {
-    $('#app').innerHTML = `<div class="loading"><span class="brand-symbol">K</span><h1>暂时无法连接本机成果</h1><p>${esc(e.message)}</p><p>请检查启动窗口是否仍在运行，然后刷新页面。</p></div>`;
+    $('#app').innerHTML = `<div class="loading"><img src="/favicon.svg" width="40" height="40" alt=""><h1>暂时无法连接本机成果</h1><p>${esc(e.message)}</p><p>请检查启动窗口是否仍在运行，然后刷新页面。</p></div>`;
   }
 }
 init();

@@ -2,11 +2,12 @@
 <html lang="zh-CN"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>KnowFlow · 班级学情星图</title>
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="/teacher.css">
 <script type="module" src="/teacher.mjs"></script>
 </head><body>
 <header>
- <button id="brand" aria-label="KnowFlow · 返回学生网络">KnowFlow</button>
+ <button id="brand" aria-label="KnowFlow · 返回学生网络"><img src="/favicon.svg" alt="">KnowFlow</button>
  <h1>班级学情星图</h1>
  <div id="finder">
   <label><span data-icon="search"></span><input type="search" aria-label="搜索学生、题目或知识点" placeholder="搜索学生、题目或知识点" id="query" autocomplete="off"><kbd>/</kbd></label>
@@ -31,7 +32,12 @@
    </div>
    <div class="hud"><span id="count"></span>
     <span id="tips"><span data-icon="pointer">左键旋转</span><span data-icon="drag">右键平移</span><span data-icon="mouse">滚轮缩放</span></span>
-    <div class="glass" id="zoom"><button id="minus" aria-label="缩小">−</button><button id="percent" title="复位">100%</button><button id="plus" aria-label="放大">＋</button><button id="fit" data-icon="fit" aria-label="返回全图"></button></div>
+    <div class="glass" id="zoom">
+     <button id="minus" data-icon="minus" aria-label="缩小" title="缩小"></button>
+     <button id="percent" title="恢复默认缩放">100%</button>
+     <button id="plus" data-icon="plus" aria-label="放大" title="放大"></button>
+     <button id="fit" data-icon="fit" aria-label="返回全图" title="返回全图"></button>
+    </div>
    </div>
   </div>
   <div id="star-host" data-teacher hidden></div>

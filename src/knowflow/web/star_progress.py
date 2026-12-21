@@ -5,6 +5,7 @@ from statistics import mean
 
 from knowflow.diagnosis.finals.pipeline import assess_attempts, transitions
 from knowflow.diagnosis.finals.profiles import diagnose, observations
+from knowflow.diagnosis.finals.step_review import review_notes
 from knowflow.io.finals import records
 
 
@@ -38,8 +39,11 @@ def star_diagnosis(data, sid, *, with_report=False):
         own = records(data, stage=stage, view="included", student_id=sid)
         return assess_attempts(own, catalog)
 
+    def exposure(stage):
+        return records(data, stage=stage, view="audit", student_id=sid)
+
     formal = assess_stage("formal")
-    issues = diagnose(formal, catalog, indicators)
+    issues = diagnose(formal, catalog, indicators, exposure("formal"))
     first = [a for a in formal if a["node_id"] == "N01"]
     history = {
         "first": _signals(first, diagnose(first, catalog, indicators)),
@@ -48,13 +52,20 @@ def star_diagnosis(data, sid, *, with_report=False):
     combined, current = formal, issues
     if records(data, stage="supplement", view="included", student_id=sid):
         combined = assess_stage("combined")
-        current = diagnose(combined, catalog, indicators)
+        current = diagnose(combined, catalog, indicators, exposure("combined"))
         history["combined"] = _signals(combined, current)
     fields = ("root_indicator", "category", "explanation", "action", "evidence_ids")
     result = dict(issues=[{k: i[k] for k in fields} for i in issues], history=history)
     if with_report:
         total = len(records(data, stage="supplement", view="latest", student_id=sid))
-        result["student_report"] = _report(sid, formal, combined, issues, current, catalog, total)
+        report = _report(sid, formal, combined, issues, current, catalog, total)
+        own = {r["record_id"]: r for r in records(data, stage="combined", student_id=sid)}
+        for a in combined:
+            rid = a["record_id"]
+            notes = review_notes(a, own[rid], catalog[a["material_id"]])
+            if notes:
+                report["trace"][rid]["review_notes"] = {p: v["reason"] for p, v in notes.items()}
+        result["student_report"] = report
     return result
 
 
@@ -99,7 +110,20 @@ def _report(sid, formal, combined, issues, current, catalog, total):
         )
         for r in combined
     }
-    return dict(supplement_count=extra, supplement_total=total, items=items, trace=trace)
+    # Scope extra stems to this learner's current recommendations. No solutions or keys.
+    practice = {
+        q: "\n".join(filter(None, (catalog[q]["content"], catalog[q].get("options"))))
+        for item in items
+        for q in item["materials"]
+        if catalog[q]["kind"] == "question"
+    }
+    return dict(
+        supplement_count=extra,
+        supplement_total=total,
+        items=items,
+        trace=trace,
+        practice_questions=practice,
+    )
 
 
 def class_names(students, display_names=None):

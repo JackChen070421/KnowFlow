@@ -4,7 +4,8 @@ from collections import Counter, defaultdict
 from itertools import combinations
 
 from .catalog import RANK
-from .skills import BOOKS, SKILLS, definition
+from .skills import SKILLS, definition
+from .teaching import teaching_plan, trace_path
 
 
 def classify(nodes, *, minimum=3, error_percent=50, recent=1):
@@ -77,26 +78,11 @@ def observations(rows):
     return buckets
 
 
-def candidates(spec, materials, category):
-    questions = [k for k in spec.probes.split() if k in materials]
-    other = [
-        k
-        for k, v in materials.items()
-        if v["kind"] == "question" and spec.root in v["indicator_ids"] and k not in questions
-    ]
-    chosen = (questions or other)[:2]
-    if category in ("偶发", "已改正"):
-        chosen = chosen[:1]
-    if category == "持续存在" and (book := BOOKS.get(spec.root[:3])) in materials:
-        chosen.insert(0, book)
-    return chosen
-
-
 ACTIONS = {
     "持续存在": "先练根因对应的操作，再回原题型复核同一步骤",
     "已改正": "撤下专项训练，后续变式中观察是否保持",
     "偶发": "核对一次出错步骤，暂不追加专项练习",
-    "待核实": "补测并写出过程，重复同错则先补基础，连续正确则回原题，结果不一继续核验",
+    "待核实": "先独立补测并写出过程，重复同错则补基础，结果不一继续核验",
     "无法判断": "补做能观察该步骤的题，能解释则回原题，出错则核对同类记录",
     "未发现问题": "保留后续观察，暂不安排专项练习",
 }
@@ -140,33 +126,7 @@ def crosscheck(skill, rows):
     return [k for k, _ in checks], detail
 
 
-def trace_path(a, obs, materials):
-    """Expose the concrete operation and any extra inferred link for task 1 review."""
-    root, target = obs["root_indicator"], a["loss_indicator"]
-    mat = materials[a["material_id"]]
-    via = mat["involved_indicator_ids"]
-    if root == target:
-        relation = "本指标"
-        path = [target]
-    elif root in via:
-        relation = "题级关联及实际步骤"
-        path = [root, target]
-    elif root == "T00I2" and target == "T03I2" and "T03I1" in via:
-        relation = "经单个不等式求解追溯"
-        path = [root, "T03I1", target]
-    else:
-        relation = "步骤推断，待对照学科关系表"
-        path = [root, target]
-    return dict(
-        record_id=a["record_id"],
-        material_id=a["material_id"],
-        point_id=obs["point_id"],
-        relation=relation,
-        indicators=path,
-    )
-
-
-def issue(skill, entries, rows, materials, context=()):
+def issue(skill, entries, rows, materials, exposed, context=()):
     spec = definition(skill, entries[0][1]["root_indicator"] if entries else "", materials)
     seen = [(a, o) for a, o in entries if o["verdict"] in ("correct", "error")]
     hints = [a for a, o in entries if o["verdict"] in ("indirect", "unresolved")]
@@ -205,6 +165,8 @@ def issue(skill, entries, rows, materials, context=()):
         text += f"{len(context)}条背景记录未提供可独立判断的该步骤。"
     if carried := sum(len(a["carried"]) for a in wrong if len(a["direct"]) == 1):
         text += f"另有{carried}个后续评分点连带失分。"
+    paths = [trace_path(a, o) for a, o in seen if o["verdict"] == "error"]
+    selected, plan = teaching_plan(skill, spec, status, materials, exposed, paths, hints)
     loss = sorted({a["loss_indicator"] for a in wrong + hints if a["score"] < a["possible"]})
     evidence = list(dict.fromkeys([a["record_id"] for a, _ in entries] + list(context)))
     return dict(
@@ -222,23 +184,25 @@ def issue(skill, entries, rows, materials, context=()):
         context_ids=list(context),
         distinct_items=distinct,
         repeat_ids=repeat_ids,
-        paths=[trace_path(a, o, materials) for a, o in seen if o["verdict"] == "error"],
+        paths=paths,
+        plan=plan,
         evidence_ids=evidence,
         support_ids=ids,
         explanation=text,
         alternative=(spec.alternative or "核对同类题的解答过程，排查上一步连带失分") + "。" + alt,
-        materials=candidates(spec, materials, status),
+        materials=selected,
         action=ACTIONS[status],
     )
 
 
-def diagnose(rows, materials, indicators):
+def diagnose(rows, materials, indicators, exposure=()):
+    exposed = {r["material_id"] for r in (exposure or rows)}
     groups = observations(rows)
     result = {}
     for skill, entries in groups.items():
         if not any(o["verdict"] != "correct" for _, o in entries):
             continue
-        result[skill] = issue(skill, entries, rows, materials)
+        result[skill] = issue(skill, entries, rows, materials, exposed)
     # Only flag a defined diagnostic gap within a measured theme. Never
     # invent a zero mark or infer a gap from the future supplement roster.
     for skill in ("flip", "join", "bracket"):
@@ -250,7 +214,7 @@ def diagnose(rows, materials, indicators):
             # A tested domain with no T03 tasks is an observation gap, not a success.
             context = [a["record_id"] for a in rows if a["node_id"] == "N02"]
         if context:
-            result[skill] = issue(skill, [], rows, materials, context)
+            result[skill] = issue(skill, [], rows, materials, exposed, context)
     return [result[k] for k in sorted(result)]
 
 
@@ -302,7 +266,7 @@ def profiles(data, attempts, audit, nodes, materials):
                 student_id=sid,
                 class_id=s["class_id"],
                 quality=quality,
-                issues=diagnose(rows, materials, indicators),
+                issues=diagnose(rows, materials, indicators, raw),
                 **summary(rows, indicators, nodes),
             )
         )

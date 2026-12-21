@@ -11,6 +11,16 @@ import {createMapLabels,placeQuestionCaption,relationTarget,relationHint,relatio
 import {exercises} from '../../src/knowflow/web/static/star-practice.mjs';
 
 const graph=finalsCourse().curriculum_graph;
+test('finals scoring points and reverse links follow the diagnosis curriculum',()=>{
+ const {steps}=JSON.parse(readFileSync(new URL('../../knowledge/finals_curriculum.json',import.meta.url)));
+ assert.deepEqual(Object.fromEntries(graph.steps.map(s=>[s.step_id,s.step_indicators])),steps);
+ for(const s of graph.steps){
+  const linked=graph.nodes.filter(n=>n.step_ids.includes(s.step_id));
+  assert.deepEqual(linked.map(n=>n.node_id).sort(),[...s.node_ids].sort());
+  assert.deepEqual(new Set(linked.flatMap(n=>n.indicator_ids)),new Set(s.step_indicators));
+  for(const n of linked)assert.ok(n.question_ids.includes(s.question_id));
+ }
+});
 const legacy=JSON.parse(readFileSync(new URL('../../knowledge/curriculum_graph.json',import.meta.url)));
 
 test('Chinese labels cover every exercise, indicator and scoring step without exposing IDs',()=>{

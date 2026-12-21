@@ -19,9 +19,15 @@
     "key": {"type":"string","maxLength":256}
   },
   "$defs": {
+    "probeGuide": {
+      "type":"object","additionalProperties":false,"required":["solution","check"],
+      "properties":{"solution":{"type":"string","minLength":1},"check":{"type":"string","minLength":1}}
+    },
     "comparisonSummary": {
       "type":"object","additionalProperties":false,"required":["records","rate","issues"],
       "properties":{
+        "topic":{"type":"object","required":["node","theme","score","possible","cause"],"additionalProperties":false,
+          "properties":{"node":{"enum":["N01","N02"]},"theme":{"type":"string"},"score":{"type":"integer"},"possible":{"type":"integer","minimum":1},"cause":{"type":"string"}}},
         "records":{"type":"integer","minimum":0},
         "rate":{"type":["number","null"]},
         "issues":{"type":"array","maxItems":2,"items":{

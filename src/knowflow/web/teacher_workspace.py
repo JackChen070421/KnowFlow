@@ -9,6 +9,8 @@ from jsonschema import Draft202012Validator
 from knowflow.contracts import repo_root
 from knowflow.diagnosis.finals.pipeline import assess_attempts
 from knowflow.diagnosis.finals.profiles import comparisons, diagnose, metric, observations
+from knowflow.diagnosis.finals.step_review import review_notes
+from knowflow.diagnosis.finals.teaching import HINTS, PROBES, ROOT_HINTS
 from knowflow.io.finals import records
 
 from .companion import PRESETS
@@ -84,10 +86,20 @@ class Workspace:
 
     @cached_property
     def issues(self):
+        exposure = {
+            stage: split(
+                r
+                for r in records(
+                    self.data, stage="combined" if stage == "combined" else "formal", view="audit"
+                )
+                if stage != "first" or r["node_id"] == "N01"
+            )
+            for stage in self.stages
+        }
         return {
             stage: {
                 sid: sorted(
-                    diagnose(rows, self.catalog, self.indicators),
+                    diagnose(rows, self.catalog, self.indicators, exposure[stage][sid]),
                     key=lambda i: (PRIORITY.index(i["category"]), -i["errors"], i["skill"]),
                 )
                 for sid, rows in group.items()
@@ -146,6 +158,10 @@ class Workspace:
         baseline = self.rows(sid, "first" if stage == "first" else "formal")
         rows = self.rows(sid, stage)
         issues = [dict(i, focus=concept(i["skill"])) for i in self.diagnoses(sid, stage)]
+        for issue in issues:
+            if issue["plan"]["probe"]:
+                source = PROBES[issue["skill"]]
+                issue["probe_guide"] = {k: source[k] for k in ("solution", "check")}
         changes = []
         if stage == "combined":
             before = {i["skill"]: i for i in self.diagnoses(sid, "formal")}
@@ -213,9 +229,10 @@ class Workspace:
             lines=r["process_lines"],
             scores=r["point_scores"],
             observations=a["observations"],
+            review_notes=review_notes(a, r, self.catalog[r["material_id"]]),
         )
 
-    def pairs(self, allowed, stage):
+    def comparison_data(self, allowed, stage):
         nodes = ["N01"] if stage == "first" else ["N01", "N02"]
         people = [dict(student_id=s, class_id=self.roster[s]) for s in sorted(allowed)]
         traces = [
@@ -224,7 +241,47 @@ class Workspace:
             for row in self.rows(s, "formal")
             if row["node_id"] in nodes
         ]
-        return comparisons(traces, people, nodes)[1]
+        return comparisons(traces, people, nodes)
+
+    def pairs(self, allowed, stage):
+        return self.comparison_data(allowed, stage)[1]
+
+    def classrooms(self, allowed, stage):
+        # Restrict BEFORE comparison. Never project student IDs or raw traces to this view.
+        def side_summary(side):
+            causes = []
+            for c in side["causes"]:
+                if not c["affected"]:
+                    continue
+                prompts = HINTS.get(c["skill"], ROOT_HINTS[c["root_indicator"]])
+                causes.append(
+                    dict(
+                        label=c["label"],
+                        affected=c["affected"],
+                        students=c["students"],
+                        errors=c["errors"],
+                        opportunities=c["opportunities"],
+                        teaching=" ".join(prompts),
+                    )
+                )
+            return dict(
+                id=side["class_id"],
+                score=side["score"],
+                possible=side["possible"],
+                rate=side["rate"],
+                causes=causes,
+            )
+
+        groups, _ = self.comparison_data(allowed, stage)
+        return [
+            dict(
+                node=g["node_id"],
+                theme=g["theme_id"],
+                gap=g["rate_gap"],
+                sides=[side_summary(s) for s in g["sides"]],
+            )
+            for g in groups
+        ]
 
     def compare(self, sid, peer, stage):
         if sid == peer:
@@ -255,6 +312,8 @@ class Workspace:
             x, y = mistakes(sid), mistakes(peer)
             return (not (x and y and x != y), not bool(x or y))
 
+        candidate = next(iter(self.pairs({sid, peer}, stage)), None)
+
         def summary(student):
             baseline = stats(self.rows(student, "first" if stage == "first" else "formal"))
             issues = [
@@ -262,9 +321,27 @@ class Workspace:
                 for i in self.diagnoses(student, stage)
                 if i["errors"]
             ]
-            return dict(records=baseline["records"], rate=baseline["rate"], issues=issues[:2])
+            result = dict(records=baseline["records"], rate=baseline["rate"], issues=issues[:2])
+            if candidate:
+                side = next(s for s in candidate["sides"] if s["student_id"] == student)
+                result["topic"] = dict(
+                    node=candidate["node_id"],
+                    theme=candidate["theme_id"],
+                    score=side["score"],
+                    possible=side["possible"],
+                    cause=side["causes"][0]["label"],
+                )
+            return result
 
         result.sort(key=difference)
+        if candidate:
+            keys = {
+                (a["node_id"], a["material_id"])
+                for a in self.rows(sid, "formal")
+                if a["node_id"] == candidate["node_id"]
+                and a["loss_indicator"][:3] == candidate["theme_id"]
+            }
+            result.sort(key=lambda item: (item["node"], item["item"]) not in keys)
         return dict(students=[sid, peer], items=result, summaries=[summary(sid), summary(peer)])
 
     def request(self, account, op, p):
@@ -282,6 +359,8 @@ class Workspace:
             raise PermissionError
         sid = p.get("student")
         stage = p.get("stage", "formal")
+        if op == "classrooms":
+            return dict(comparisons=self.classrooms(allowed, stage))
         if op == "groups":
             return self.groups(allowed, stage)
         if op == "ask" and p.get("question", "").strip():

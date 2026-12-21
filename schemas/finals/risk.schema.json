@@ -2,14 +2,14 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://knowflow.local/schemas/finals/risk.schema.json",
   "title": "决赛任务 2 · 操作错误风险与阈值敏感性",
-  "description": "只读消费同一批次、同一阶段的诊断 1.1.0。估计可观察操作的错误风险，核查重做权重、分类阈值和时间回测。",
+  "description": "只读消费同一批次、同一阶段的诊断 1.2.0。估计可观察操作的错误风险，核查重做权重、分类阈值和时间回测。",
   "type": "object",
   "properties": {
     "version": {
       "const": "1.0.0"
     },
     "diagnosis_version": {
-      "const": "1.1.0"
+      "const": "1.2.0"
     },
     "dataset_id": {
       "enum": [

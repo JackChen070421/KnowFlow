@@ -80,7 +80,7 @@ summary,.link{color:var(--ice);font-size:14px;font-weight:600;padding:2px 0}
 .stat strong{font-size:20px}
 .strip{border-top:1px solid var(--rule);padding-top:11px}
 .strip strong{width:44px;color:#c4dbfa;font-weight:600}
-.task{font-size:16px;color:#deedff}
+.task{white-space:pre-wrap;font-size:16px;color:#deedff}
 .empty{display:grid;gap:15px;margin:10% auto;max-width:390px;color:#c0d2ef}
 @media(max-width:860px){
  .mark{display:none}.layout{grid-template-columns:232px minmax(0,1fr)}

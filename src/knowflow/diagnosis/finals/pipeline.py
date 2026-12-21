@@ -71,7 +71,7 @@ def snapshot(data, stage):
         if r["decision"] != "included" or r["flags"]
     ]
     return dict(
-        version="1.1.0",
+        version="1.2.0",
         dataset_id=data["dataset_id"],
         stage=stage,
         quality=quality,
@@ -185,6 +185,8 @@ def transitions(formal, combined, participants):
                     evidence_ids=ids,
                     added_ids=added,
                     change=change,
+                    plan=after["plan"] if after else None,
+                    plan_before=before["plan"] if before else None,
                     action_before=ACTIONS[a],
                     action_after=ACTIONS[b] if updated else "",
                     materials_before=before["materials"] if before else [],
@@ -370,8 +372,10 @@ def files(result):
     from .audit import coverage, review_list
     from .report import report
     from .risk_report import risk_files
+    from .teaching import CURRICULUM
 
     return {
+        "指标前置与步骤.json": encoded(CURRICULUM),
         "formal.json": encoded(result["formal"]),
         "combined.json": encoded(result["combined"]),
         "changes.json": encoded(

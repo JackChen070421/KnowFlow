@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {mathReply} from '../../src/knowflow/web/static/companion-core.mjs';
 import {
-  makeReport, questionCode, diagnosisReason, changeNote, studyReply, reportLink, savedAdvice,
+  makeReport, practiceSteps, questionCode, diagnosisReason, changeNote, studyReply, reportLink, savedAdvice,
 } from '../../src/knowflow/web/static/report-core.mjs';
 
 function fixture(){
@@ -33,6 +33,15 @@ function ask(doc,path,question){
  path.push({question,answer:answer.answer,topic:answer.id});
  return answer;
 }
+
+test('practice uses only selected stems, keeps authored probes and identifies repeats',()=>{
+ const item={category:'无法判断',materials:['B02','Q044','Q049'],
+  plan:{reused:['Q044'],probe:{id:'KF-test',prompt:'写过程'}}};
+ const steps=practiceSteps(item,{Q049:'题干和选项',Q050:'无关材料'},{Q044:'历史题'});
+ assert.deepEqual(steps.map(s=>s.prompt),['写过程','历史题','题干和选项']);
+ assert.match(steps[1].label,/原题复盘/);
+ assert.match(steps[2].label,/换题复核/);
+});
 
 test('joins scored records, preserves one unclassified loss and separates repeated questions',()=>{
  const doc=fixture();

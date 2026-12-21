@@ -16,7 +16,7 @@
   ],
   "properties": {
     "version": {
-      "const": "1.0.0"
+      "const": "1.1.0"
     },
     "dataset_id": {
       "enum": [
@@ -138,6 +138,7 @@
         "risk_mean",
         "risk_low",
         "risk_high",
+        "finding",
         "crosscheck"
       ],
       "properties": {
@@ -275,6 +276,17 @@
           ],
           "minimum": 0,
           "maximum": 1
+        },
+        "finding": {
+          "type":["object","null"],"additionalProperties":false,
+          "required":["status","conditions","reason","action","basis"],
+          "properties":{
+            "status":{"enum":["score_conflict","prior_dependency","model_mismatch","calculation_mismatch"]},
+            "conditions":{"type":"array","items":{"type":"boolean"},"maxItems":2},
+            "reason":{"type":"string","minLength":1},
+            "action":{"type":"string","minLength":1},
+            "basis":{"type":"string","minLength":1}
+          }
         },
         "crosscheck": {
           "type": [

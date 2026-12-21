@@ -1,4 +1,4 @@
-import {savedAdvice,changeNote,diagnosisReason,names,practice,targets,taskNames,verdicts} from './report-core.mjs';
+import {savedAdvice,changeNote,diagnosisReason,names,practice,practiceSteps,targets,taskNames,verdicts} from './report-core.mjs';
 
 const tabs={diagnosis:'学习诊断',compare:'补充对比',plan:'学习建议'};
 const tone=status=>({'持续存在':'warm','已改正':'green','未发现问题':'green','待核实':'gold','偶发':'blue'}[status]||'muted');
@@ -238,6 +238,7 @@ export function mountReport(doc,questions,progress,readHistory){
    detail.append(el('small',p.point_id===e.point_id?'marked':'',p.point_id+' · '+label+'　得分 '+p.score+
     (t?.carried.includes(p.point_id)?'（连带失分）':t?.review.includes(p.point_id)?'（待核查）':'')));
   }
+  for(const [id,reason] of Object.entries(t?.review_notes||{}))detail.append(el('p','marked',id+' · '+reason));
   detail.append(el('small','','记录 '+r.record_id+(t?.repeat_of?' · 重做自 '+t.repeat_of:'')));
   return detail;
  }
@@ -328,6 +329,9 @@ export function mountReport(doc,questions,progress,readHistory){
   if(i.after&&i.materials_before.join()!==i.materials.join()){
    update.append(el('small','','材料调整　'+(i.materials_before.join('、')||'暂无')+' → '+(i.materials.join('、')||'暂无')));
   }
+  if(i.after&&i.plan_before?.probe?.id!==i.plan?.probe?.id){
+   update.append(el('small','','自编题　'+(i.plan_before?.probe?.id||'无')+' → '+(i.plan?.probe?.id||'无')));
+  }
   update.append(el('p','','当前　'+i.action),button('查看学习建议 →',()=>switchTab('plan'),'primary'));
  }
  function plan(i){
@@ -338,22 +342,45 @@ export function mountReport(doc,questions,progress,readHistory){
   const read=block('01',i.node?.title||'回顾知识点');
   if(i.node)read.append(el('p','',i.node.summary));
   source(i,read);
-  const task=practice(i);
-  const practiceBox=block('02',i.category==='已改正'||i.category==='未发现问题'?'可选自查':'配套练习');
-  if(task){
-   practiceBox.append(el('p','task',task[1]),fold('看提示',el('p','',task[2])),fold('看解法',el('p','',task[3])));
+  const p=i.plan;
+  const optional=['已改正','偶发','未发现问题'].includes(i.category);
+  if(p){
+   if(!optional&&p.route.length>1)read.append(el('p','path','先补前置，再回到原题型　'+p.route.map(names.indicator).join(' → ')));
+   read.append(el('p','',p.reason));
   }
-  if(i.materials.length){
-   const questionsToTry=i.materials.filter(id=>id.startsWith('Q')&&questions[id]);
-   const label='相关材料 · '+i.materials.map(id=>id.startsWith('Q')?id+' '+names.question(id):id).join('　');
-   if(questionsToTry.length){
-    const material=el('div','work');
-    for(const id of questionsToTry)material.append(el('strong','',id+' · '+names.question(id)),el('p','',questions[id]));
-    practiceBox.append(fold(label,material));
-   }else practiceBox.append(el('small','',label));
+  const practiceBox=block('02',optional?'可选回顾 · 不追加专项':i.category==='持续存在'?'先巩固，再验证':'补测 · 先独立写过程');
+  if(p?.probe)practiceBox.append(el('small','','补测依据　'+p.probe.basis));
+  const steps=i.category==='未发现问题'?[]:practiceSteps(i,doc.practice_questions,questions);
+  if(!steps.length&&optional)practiceBox.append(el('p','',i.action));
+  for(const [n,step] of steps.entries()){
+   const prompt=el('p','task',step.prompt);
+   if(n||optional)practiceBox.append(fold(step.label,prompt));
+   else practiceBox.append(el('strong','',step.label),prompt);
   }
-  const last=block('03','怎样算完成');
-  last.append(el('p','',targets[i.category]));
+  if(p&&!optional){
+   p.hints.forEach((hint,n)=>practiceBox.append(fold('提示 '+(n+1),el('p','',hint))));
+  }else if(!p&&!optional){
+   const task=practice(i);
+   if(task)practiceBox.append(el('p','task',task[1]),fold('看提示',el('p','',task[2])));
+  }
+  const last=block('03',optional?'后续观察':'根据结果选下一步');
+  if(!p||optional)last.append(el('p','',targets[i.category]));
+  else {
+   const choices=el('div','chips'),advice=el('p','finding','选择本次表现查看安排。仅用于自查，不改变测验成绩和判断。');
+   advice.setAttribute('aria-live','polite');
+   for(const [k,label] of [['independent','独立做对'],['repeat_error','同一步仍错'],['uncertain','用过提示或过程不全']]){
+    const b=button(label,()=>{
+     for(const other of choices.children)other.setAttribute('aria-pressed',String(other===b));
+     advice.textContent=p.branches[k];
+    },'chip');
+    b.setAttribute('aria-pressed','false');choices.append(b);
+   }
+   last.append(choices,advice);
+   if(p.return_to)last.append(button('回看 '+p.return_to+' 的原题与步骤',()=>{
+    const e=i.flags.find(e=>e.row.material_id===p.return_to);
+    selectedRecord=e?.record_id||'';formal=false;switchTab('diagnosis');
+   },'link'));
+  }
   const actions=line(button('回看诊断依据',()=>{formal=false;switchTab('diagnosis')},'secondary'));
   if(i.node)actions.append(button('让星伴讲这一步 →',()=>{
    dialog.close();window.dispatchEvent(new CustomEvent('kf-report-tutor',{detail:{skill:i.skill}}));

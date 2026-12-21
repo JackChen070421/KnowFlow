@@ -29,7 +29,13 @@ class Trace:
         self.text = "|".join(self.lines)
         self.points = [p["point_id"] for p in mat["rubric"]]
         scores = {v["point_id"]: v["score"] for v in rec["point_scores"]}
-        self.lost = {p["point_id"] for p in mat["rubric"] if scores[p["point_id"]] < p["max_score"]}
+        # Practice exports provide only an overall mark, never point allocations.
+        self.total_only = rec.get("total_only", False)
+        self.lost = (
+            set()
+            if self.total_only
+            else {p["point_id"] for p in mat["rubric"] if scores[p["point_id"]] < p["max_score"]}
+        )
         self.evidence = []
         self.follows = set()
 
@@ -39,7 +45,15 @@ class Trace:
         pos = self.points[point - 1]
         # A successful substep may coexist with a lost point; a contradictory
         # full score triggers review instead of manufacturing a new loss.
-        if bad and pos not in self.lost:
+        if self.total_only:
+            if line is None:
+                return
+            if bad and (
+                self.rec["score"] == self.rec["max_score"]
+                or skill in {"check", "check_model", "check_system", "explain", "meaning"}
+            ):
+                indirect = True
+        elif bad and pos not in self.lost:
             indirect = True
         verdict = ("indirect" if indirect else "error") if bad else "correct"
         self.evidence.append(
@@ -63,6 +77,9 @@ class Trace:
 
     def result(self):
         direct = {v["point_id"] for v in self.evidence if v["verdict"] == "error"}
+        # For total-only work an operation can be visible without knowing lost points.
+        if self.total_only:
+            direct = set()
         first = min((self.points.index(p) for p in direct), default=len(self.points))
         carried = {p for p in self.follows & self.lost - direct if self.points.index(p) > first}
         review = self.lost - direct - carried
@@ -746,7 +763,7 @@ def other(t):
             t.carry(3)
 
 
-def assess(rec, mat):
+def assess(rec, mat, *, crosscheck=None):
     t = Trace(rec, mat)
     if "answer_review" in rec["flags"] or "missing_answer" in rec["flags"]:
         return t.result()
@@ -775,4 +792,6 @@ def assess(rec, mat):
             linear(t)
         else:
             other(t)
+        if crosscheck:
+            crosscheck(t)
     return t.result()

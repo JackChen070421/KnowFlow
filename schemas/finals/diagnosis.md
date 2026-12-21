@@ -1,4 +1,4 @@
-# 任务 2 · 学情诊断与班级分析 1.1.0
+# 任务 2 · 学情诊断与班级分析 1.2.0
 
 消费 [决赛标准数据](README.md) 2.0.0。机器契约见 [diagnosis.schema.json](diagnosis.schema.json)。仅在本机运行，无需密钥。所有结果含学情及记录编号，放在 Git 已忽略的目录内，禁止提交到公开仓库。
 
@@ -9,15 +9,17 @@
 ```powershell
 python scripts/diagnose_finals.py
 python scripts/diagnose_finals.py --verify
+python scripts/check_finals_rubric.py  # 仅公开批，生成队内核验附件
 python scripts/check_finals_steps.py
 ```
 
-默认批次为 `finals-public`。独立评测包落地后，在 M1 的导入、构建、验证及上述三条命令中都加 `--dataset-id finals-eval`。程序先从该批原件重算并逐字节核对 M1 快照，没有对应批次时报错，不借用其他批的学生。若评测包目录或字段变化，先复核输入契约。
+默认批次为 `finals-public`。本次原始阅卷包请直接按[独立评测接口](evaluation.md)执行，不能按 N03 六表运行。仅在另有同构六表时，才在 M1 导入、构建、验证和通用诊断命令中加 `--dataset-id finals-eval`。程序先从该批原件重算并逐字节核对 M1 快照，没有对应批次时报错，不借用其他批的学生。若评测包目录或字段变化，先复核输入契约。
 
 产物位于 `artifacts/diagnosis/<dataset_id>/`。重复构建会替换同名文件，人工修订应另存并登记。复验只读，不覆盖修改。合成测试命令为 `python -m pytest tests/diagnosis/test_finals_diagnosis.py tests/diagnosis/test_finals_audit.py tests/diagnosis/test_finals_risk.py`。
 
 | 文件 | 内容 |
 | --- | --- |
+| 指标前置与步骤.json | 队内编制的指标依赖、适用题号、教材依据及综合题评分点映射 |
 | formal.json | 仅 N01、N02。个人和班级画像、逐事件证据、班级比较、同分或近分候选 |
 | combined.json | 正式记录加 N03，补充练习仅用于核查原判断。比较候选仍取正式节点 |
 | changes.json | 一人一类问题一项。包括原判、后判、新增和完整依据、建议动作及候选材料编号 |
@@ -103,13 +105,16 @@ def formal_operation(student_id, skill):
 ## 模块对接与复核边界
 
 - 个人主键为批次和 student_id。issues 中的 skill 是错因键，root_indicator 是单一根因指标，loss_indicators 是失分题的主指标集合。evidence_ids 提供同类记录，support_ids 用于检查其他解释。paths 标注从根因到失分处的指标顺序、题目、评分点和关系来源。
-- 学科层尚未提供正式决赛前置关系表时，使用标准数据中的题级关联和本模块的步骤规则。标为“步骤推断”的路径须与任务 1 逐条核准。单条关系本身不足以判定学生有问题。
-- 推荐层可按批次、学生、skill 关联 changes.json。materials 是同批题库中的候选题或教材，action 是建议强度，需和任务 3 的最终计划核对。偶发及已改正只保留复核材料，不自动布置专项作业。
+- [指标依赖表](../../knowledge/finals_curriculum.json)对接[机器契约](curriculum.schema.json)。edges 中 source 是前置，target 是目标，questions 限定适用题号，basis 是教材定位，reason 说明操作依赖。steps 按综合题评分点列可能用到的指标，包含可行的替代解法。scope 区分步骤依赖、方法迁移和条件应用。review_status=pending_teacher 表示未获教师签字。关系按具体步骤解释，不表示全章必须按该顺序学。
+- 只有实际错误会形成 paths。跨指标时在同一题可用的边中查最短路径，综合题还须通过评分点根因校验。edge_ids 对应每一跳。未找到依据时只保留待查线索，不用来排序。正式、补充分开选题，已接触范围保守地含该阶段未评分和隔离记录，后两者仍不作为判断证据。
+- changes 的 plan_before 和 plan 分别取两阶段操作主线，缺少该阶段问题时可为空。plan.route 是学习顺序，return_to 是要回看的原题，无原题可为空。reason 是选题依据，hints 是逐步提示，reused 只作复盘。probe 是可选的团队自编题，含 id、prompt、source、basis。教师解答与核验要点不随学生报告发送。branches.independent、repeat_error、uncertain 指独立完成、再错、证据不足的安排。学生自选分支不会改分。官方八列保持赛方材料编号，自编题通过同一行号在核验表单列。
+- 仅公开批运行 check_finals_rubric.py，先核验已有导出，再写入 公开批核验/。学习要求与指标前置.json 的 indicators 含目标及课标、教材定位，questions 含题目主指标和涉及指标。个性化建议核验.csv 按官方表逻辑行连接，表头为 1。前置关系教学复核.csv 逐条列出适用要求、教材页、题号和两阶段使用次数。自编补测题教师核验表.csv 来自[团队题库](../../knowledge/finals_probes.json)，按 [probes.schema.json](probes.schema.json) 校验，包含专供教师的参考解答和核查要点。两阶段使用次数的分母不同，不可相加。三人两班证据索引.md 取同题同分且含前置的候选、从不确定转持续的第三人和同主题近分班级。当前演示条件缺失会停止生成，不能据此判定其他批次是否达标。
+- 推荐层可按批次、学生、skill 关联 changes.json。materials 是同批题库中的候选题或教材，action 是建议强度，与 plan 的补测、提示和后续安排合用。偶发及已改正只保留复核材料，不自动布置专项作业。
 - 规则面向本赛题固定题目和已识别的解法，不是通用数学批改器。不同书写、等价解法、只有答案的题和评分矛盾须逐条复核。报告和 CSV 均需队内审核后提交。不要将全班快照直接返回给学生端。
 
 ## 第三阶段 · 规则与模型协同复核
 
-[步骤复核契约](step_review.schema.json) 1.0.0 独立于正式表和风险估计。脚本先从原始批次重建 M1，核对当前 13 份任务 2 文件。没有对应批次或核验失败时停止。使用已生成的本机诊断，在项目根目录运行。
+[步骤复核契约](step_review.schema.json) 1.1.0 独立于正式表和风险估计。脚本先从原始批次重建 M1，核对当前 14 份任务 2 文件。没有对应批次或核验失败时停止。使用已生成的本机诊断，在项目根目录运行。
 
 ```powershell
 python scripts/review_finals_steps.py
@@ -124,4 +129,5 @@ python scripts/review_finals_steps.py --llm --verify
 - 每条记录对应一个原有的 review 失分点。以 dataset_id、record_id、point_id 连接，stage 为 formal 或 supplement，补充记录单列。原始记录按 source_row 查相应 CSV 逻辑行，lines 是 process_lines 的一基闭区间。whole 仅指全文待查，不能用来宣称某一行已错。无过程、评分冲突、歧义、超出模式范围直接分流。已判的正确、直接错误与连带失分点不进入这张表。
 - 对相邻两行完整的一元式，用有理数核对系数、变量、方向、边界和移项。对核验与解释类评分点检查评分要求、前序失误及说明标志。仅允许 [固定模式](../../src/knowflow/diagnosis/finals/review_model.py)，不会把模型用作开放式阅卷。crosscheck 只在本机算。question 代回原方程，written 代回学生所列方程，simplification 检查两式恒等性。passed 按原方程顺序存布尔值，无法严格解析时为 null。自列方程成立不能证明列式符合题意。
 - 外发的 llm_summary 使用固定的模式说明和通用占位引用，计数只指一种抽象模式，个人统计不填写真实值。每种模式最多一次请求。输入没有学生行、原文、公式、分数、行号、题号或真实人数。输出符合 llm_response.issue_labeling，额外限制引用、字段、操作、位置、原因和把握等级。只保存通过核查的枚举和失败状态。原始响应不落盘，人工提示由本机模板生成。复验可重建每项证据与派生文件，不能证明模型判断正确。
+- finding 记录数学核查结果，未可靠匹配时为空。status 为 score_conflict（答案与参考一致并代回成立，原评分待核）、prior_dependency（前错影响后续说明或检验）、model_mismatch（自列式成立但不符合题意）、calculation_mismatch（列式符合题意但求解值不满足条件）。conditions 按题意条件顺序记录代回结果，简式等价性见 crosscheck。basis 为教材 PDF 页码。评分点教学复核.csv 仅收录有 finding 的条目。无论是否存在 finding，保留原分和未独立观察的末步。
 - candidate 也须教师确认。仅此状态可查同一学生、同操作、严格早于当前节点的加权风险。low 只显示待查方向，skill 和风险保持空值。abstain、invalid、unavailable 分别代表拒答、拦截或接口异常。缺少本地配置时脚本会提示改用离线命令。全流程不会把模型意见当成新增作答或分数，不改正式分类。

@@ -45,6 +45,33 @@ def test_replay_and_peer(lab):
     assert not ws.request(teacher, "ask", dict(question="同分异因"))["ids"]
 
 
+def test_classroom_comparison_is_scoped(lab):
+    ws, teacher = lab
+    view = ws.request(teacher, "classrooms", {"stage": "combined"})["comparisons"]
+    assert len(view) == 1 and view[0]["node"] == "N02"
+    a, b = view[0]["sides"]
+    assert a["causes"][0]["teaching"] != b["causes"][0]["teaching"]
+    assert a["causes"][0]["opportunities"] == 1
+    assert "record_id" not in str(view)
+    assert not ws.request(teacher, "classrooms", {"stage": "first"})["comparisons"]
+    ws.auth._users["teacher"]["teacher_classes"] = ["A"]
+    assert not ws.request(teacher, "classrooms", {})["comparisons"]
+
+
+def test_probe_guide_is_teacher_only(lab):
+    from knowflow.diagnosis.finals.teaching import PROBES
+    from knowflow.web.star_progress import star_diagnosis
+
+    ws, teacher = lab
+    detail = ws.request(teacher, "student", dict(student="A", stage="combined"))
+    item = next(i for i in detail["issues"] if i["skill"] == "quotient")
+    assert item["probe_guide"]["solution"] == PROBES["quotient"]["solution"]
+    assert "probe_guide" not in ws.diagnoses("A", "combined")[0]
+    own = star_diagnosis(ws.data, "A", with_report=True)
+    assert item["probe_guide"]["solution"] not in str(own)
+    assert "probe_guide" not in str(own)
+
+
 def test_model_cannot_select_new_evidence(lab, monkeypatch):
     ws, teacher = lab
     calls = []
@@ -115,6 +142,10 @@ def test_pair_summaries_respect_phase_and_order(lab):
     left, right = extra["summaries"]
     for side in extra["summaries"]:
         validate(side, REQUEST.schema["$defs"]["comparisonSummary"])
+        assert side["topic"]["node"] == "N02"
+        assert side["topic"]["score"] == 2
+        assert side["topic"]["possible"] == 3
         assert side["records"] == 1
+    assert left["topic"]["cause"] != right["topic"]["cause"]
     assert left["issues"][0]["skill"] == "flip"
     assert right["issues"][0]["category"] == "持续存在"

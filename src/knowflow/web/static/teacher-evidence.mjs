@@ -101,6 +101,9 @@ export function answerCard(r,issue=null){
   const type=r.direct.includes(id)?'直接错误':r.carried.includes(id)?'连带失分':r.review.includes(id)?'待核':'';
   card.append(tag('div',id+' · '+point.score+' 分　'+type,type?'warm':'muted'));
  }
+ for(const [id,note] of Object.entries(r.review_notes||{})){
+  card.append(tag('p',id+' · '+note.reason),tag('p',note.action),small('教材依据　'+note.basis));
+ }
  if(r.carried.length)card.append(tag('p','后续扣分受前一步影响，不重复计作独立错误。'));
  for(const o of r.observations){
   const label={correct:'符合',error:'出错',indirect:'待核',unresolved:'未定位'}[o.verdict];

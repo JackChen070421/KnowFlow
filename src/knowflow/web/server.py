@@ -640,7 +640,7 @@ def create_server(
             if body is None:
                 return
             teacher_op = path.removeprefix("/api/finals/teacher/") if finals else ""
-            teacher_request = teacher_op in {"student", "evidence", "compare", "ask", "groups"}
+            teacher_request = teacher_op in {"student", "evidence", "compare", "ask", "groups", "classrooms"}
             if finals and not teacher_request and path not in ("/api/login", "/api/logout", "/api/finals/companion"):
                 self.json({"error": "决赛数据只读模式。"}, 403)
                 return

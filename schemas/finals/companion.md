@@ -26,5 +26,6 @@
 仅 finals-public 的学生会话在 GET /api/finals 中得到 student_report。服务端从当前会话选取本人 included 记录。每次读取按正式记录与合并记录分别计算，复用任务 2 的 diagnose 和 transitions，与官方表使用同一套判据。补充作答的参与、有效条数分别标注。未纳入的补充记录不产生改判。
 
 - items 按操作键 skill 合并正式判断与补充后判断。before、after、change、counts、added_ids、action_before、action_after、materials_before、materials 沿用任务 2 字段。未参加补充作答时 after 为空。label 指待查操作，不能直接当作已发生错误。
-- evidence 按记录提供实际观察类型、对应评分点与解题行号。paths 标明前置路径依据。context_ids 仅是背景，support_ids 仅用于排除其他解释。trace 按记录提供关联评分项目和连带失分点。原题及个人原文仍由已有授权的 questions / attempts 在本机连接。报告不返回标准答案、其他学生记录或完整班级诊断。
+- evidence 按记录提供实际观察类型、对应评分点与解题行号。paths 标明前置路径依据。context_ids 仅是背景，support_ids 仅用于排除其他解释。trace 按记录提供关联评分项目和连带失分点。原题及个人原文仍由已有授权的 questions / attempts 在本机连接。trace 中的 review_notes 仅包含本人待查评分点的核查理由。报告不返回标准答案、其他学生记录或完整班级诊断。
+- practice_questions 为本人的当前候选题号到题干与选项的映射，只用于报告。原 questions 权限不变。plan_before 与 plan 分别为原计划及最新计划。自编题使用独立 KF- 编号，分支选择仅在当前页面显示，不回写。
 - 学习建议以最近有证据的判断匹配材料、操作自测和复核条件。星图正式得分、排行及原 AI 建议仍用正式口径。星伴的错题、补充变化和后续追问在本地解析，仅展示可核查的教学依据。报告与个人原文不传入第三方模型。

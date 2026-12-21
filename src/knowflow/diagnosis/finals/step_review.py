@@ -6,7 +6,7 @@ from fractions import Fraction
 from knowflow.io import finals
 
 from .algebra import DIRECTION, line_text
-from .crosscheck import crosscheck
+from .crosscheck import crosscheck, finding
 from .review_model import PATTERNS, checked, decide, prompt_digest, validator
 from .risk import statistics
 
@@ -154,6 +154,17 @@ def locate(row, rec, mat, point):
     return None, [], "unsupported"
 
 
+def review_notes(row, rec, mat):
+    """Derive the same local findings for each authorized evidence view."""
+    notes = {}
+    for point in row["review"]:
+        key, _, reason = locate(row, rec, mat, point)
+        note = finding(reason, key, rec, mat, crosscheck(key, rec, mat))
+        if note:
+            notes[point] = note
+    return notes
+
+
 def _attach(q, decision, risk):
     key = q["pattern"]
     q.update(
@@ -251,9 +262,13 @@ def _run(data, result, provider, model, resolve):
                         q["action"] = (
                             f"回看第{which}条方程的代入结果。给出正确中间值，再请学生独立验算。"
                         )
+                q["finding"] = finding(route, key, rec, mat, q["crosscheck"])
+                if q["finding"] and not resolve:
+                    q["reason"] = q["finding"]["reason"]
+                    q["action"] = q["finding"]["action"]
                 rows.append(q)
     obj = dict(
-        version="1.0.0",
+        version="1.1.0",
         dataset_id=data["dataset_id"],
         provider=provider,
         model=model,

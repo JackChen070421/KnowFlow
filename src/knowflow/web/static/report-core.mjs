@@ -75,6 +75,19 @@ export function changeNote(item){
 export function savedAdvice(events,item){
  return events.findLast(e=>e.adviceSource==='ai'&&e.skill===item.skill&&e.topic===item.node?.node_id)?.answer;
 }
+export function practiceSteps(item,stems={},previous={}){
+ const plan=item.plan;
+ const optional=['已改正','偶发','未发现问题'].includes(item.category);
+ const steps=[];
+ if(plan?.probe&&!optional)steps.push({label:plan.probe.id+' · 团队自编',prompt:plan.probe.prompt});
+ for(const id of item.materials||[]){
+  if(!id.startsWith('Q'))continue;
+  const prompt=stems[id]||previous[id];
+  const role=plan?.reused.includes(id)?'原题复盘':optional?'可选自查':steps.length?'换题复核':'独立试做';
+  steps.push({label:id+' · '+role+' · '+names.question(id),prompt:prompt||'本机缺少题干，请按编号查阅原材料。'});
+ }
+ return steps;
+}
 export function practice(item){
  if(checks[item.skill])return checks[item.skill];
  const task=exercises[item.node?.node_id];
@@ -151,6 +164,15 @@ export function studyReply(doc,q,path=[],selected='',useAI=false){
   const read=Math.max(1,Math.floor(minutes*.25)),work=Math.max(1,Math.floor(minutes*.5));
   return response('用 '+minutes+' 分钟复习「'+item.title+'」。\n'+read+' 分钟回看'+(item.codes[0]||'教材示例')+
    '，找出关键步骤。\n'+work+' 分钟独立试做。'+task[1]+'\n最后 '+(minutes-read-work)+' 分钟核对。'+targets[item.category],'plan');
+ }
+ if(item.plan&&(plan||(same&&/练|接下来|怎么办|下一步/.test(q)))){
+  const p=item.plan;
+  if(['偶发','已改正','未发现问题'].includes(item.category))return response(item.action+'。'+p.reason,'plan');
+  const first=p.probe?.id||item.materials.find(k=>k.startsWith('Q'));
+  return response(diagnosisReason(item)+' '+item.action+'。\n'+p.reason+
+   (first?'\n先在学习建议里打开 '+first+'，写出完整过程。':'')+
+   '\n独立完成 · '+p.branches.independent+'\n再次出错 · '+p.branches.repeat_error+
+   '\n证据不足 · '+p.branches.uncertain,'plan');
  }
  if(plan||(same&&/练|接下来|然后呢|接着呢|怎么办|下一步|怎么改|怎么做|出一题/.test(q)))
   return response((firstPlan?diagnosisReason(item)+'\n':'')+item.action+'。\n\n'+(task?'配套自测 · '+task[1]+'\n\n':'')+targets[item.category],'plan');

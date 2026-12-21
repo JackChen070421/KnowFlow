@@ -117,6 +117,8 @@ def report(review, result):
         "",
         "[逐项复核](步骤复核.csv) · [独立审阅空表](教师独立复核模板.csv) · [离线复验数据](step_review.json)",
         "",
+        f"[教学复核明细](评分点教学复核.csv)列出 {sum(bool(r['finding']) for r in rows)} 个可独立复算或核分的评分点。末步缺少独立证据时仍列待查。",
+        "",
         "## 与第二阶段对照",
         "",
         "正式包括 N01、N02。合并含 N03，不能将两行相加。前后两列按同一批次、同一口径计算。",
@@ -201,10 +203,49 @@ def report(review, result):
     return "\n".join(lines) + "\n"
 
 
+def teaching_sheet(review):
+    rows = [
+        [
+            *TRACE,
+            "前序直接失分",
+            "教学处置",
+            "计算核对",
+            "复核判断",
+            "下一步",
+            "教材依据",
+            "原分处理",
+        ]
+    ]
+    labels = {
+        "score_conflict": "核对原评分",
+        "prior_dependency": "前错影响，末步待独立观察",
+        "model_mismatch": "先核对建模，末步待独立观察",
+        "calculation_mismatch": "先纠正求解，末步待独立观察",
+    }
+    for q in review["rows"]:
+        f = q["finding"]
+        if not f:
+            continue
+        rows.append(
+            [
+                *trace(review, q),
+                "、".join(q["direct"]),
+                labels[f["status"]],
+                describe(q["crosscheck"]) or "按题意独立代回",
+                f["reason"],
+                f["action"],
+                f["basis"],
+                "保留原分，不新增错误",
+            ]
+        )
+    return encode(rows)
+
+
 def payload(review, result):
     return {
         "step_review.json": encoded(review),
         "步骤复核.csv": sheet(review),
+        "评分点教学复核.csv": teaching_sheet(review),
         "教师独立复核模板.csv": blind(review),
         "第三阶段评估.md": report(review, result).encode(),
     }

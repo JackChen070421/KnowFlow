@@ -166,7 +166,7 @@ function render(){
   btn(config.key?'AI 辅助':'本机规则',()=>$('config').click()));
  $('question').placeholder=s?'继续询问该生的情况…':'问星伴，哪些同学需要关注？';
  drawTree();
- const views={home,profile,records,evidence,concept:conceptCard,record,menu,picker,pair};
+ const views={home,profile,records,evidence,concept:conceptCard,record,menu,picker,pair,classrooms};
  views[kind]();
  panel.scrollTop=page.scroll||0;
 }
@@ -368,6 +368,23 @@ function evidence(){
  if(next.childNodes.length){next.append('。');panel.append(next)}
  if(step===steps.length-1&&item.focus)appendSource(item.focus);
  if(!item.focus)relatedReadings(item.ids);
+ if(step===steps.length-1&&i.plan){
+  const p=i.plan;
+  const guide=box('card',tag('h3','教学安排'),paragraph(i.action),small(p.reason));
+  if(p.route.length>1)guide.append(paragraph(p.route.join(' → ')));
+  if(p.probe)guide.append(paragraph(p.probe.id+' · 自编　'+p.probe.prompt),small('补测依据　'+p.probe.basis));
+  if(i.probe_guide){
+   const detail=tag('details');
+   detail.append(tag('summary','教师参考解答与核查要点'),paragraph(i.probe_guide.solution),small(i.probe_guide.check));
+   guide.append(detail);
+  }
+  guide.append(paragraph('关联材料　'+i.materials.join('、')+(p.reused.length?'（原题复盘）':'')));
+  if(!['已改正','偶发','未发现问题'].includes(i.category)){
+   guide.append(paragraph('分步提示　'+p.hints.join(' ')),paragraph('独立完成　'+p.branches.independent),
+    paragraph('再次出错　'+p.branches.repeat_error),paragraph('暂不能确定　'+p.branches.uncertain));
+  }
+  panel.append(guide);
+ }
  panel.append(quick('为什么这样判断'));
  if(page.playing&&step+1<steps.length){
   play=setTimeout(()=>showIssue(skill,step+1,step+2<steps.length),3200);
@@ -398,10 +415,38 @@ function appendSource(id){
  }else source.append(paragraph('本机未载入对应教材，请按上方页码核对。'));
  panel.append(source)
 }
+const themes={T00:'有理数运算',T01:'代数式与整式',T02:'方程与方程组',T03:'不等式与不等式组'};
+function classrooms(){
+ const {comparisons,idx}=page;
+ bar.append(tag('strong','两班错因对照'),small('正式测验'));
+ if(!comparisons.length){panel.append(paragraph('当前范围没有两班可比较的同节点主题。'));return}
+ const g=comparisons[idx];
+ panel.append(options(comparisons.map((c,i)=>[String(i),c.node+' · '+themes[c.theme]+' · 相差 '+(c.gap*100).toFixed(2)+' 个百分点']),
+  String(idx),v=>{page.idx=Number(v);page.scroll=0;render()},'测验与主题'));
+ panel.append(paragraph('先按同一主题比较得分，再按出错人数和次数选取讲评重点。仅统计可观察的操作，连带失分不计错。'));
+ for(const side of g.sides){
+  const card=box('card',tag('h3',className(side.id)+'　'+side.score+'/'+side.possible+' · '+pct(side.rate)));
+  for(const [n,c] of side.causes.entries()){
+   const row=box('insight',tag('strong',c.label),paragraph('出错 '+c.affected+' / '+c.students+' 人　·　错 '+c.errors+' / '+c.opportunities+' 次'));
+   if(!n)row.append(small('优先讲评　'+c.teaching));
+   if(!n)card.append(row);
+   else {
+    const detail=tag('details');detail.append(tag('summary',c.label+' · '+c.affected+' 人'),row);card.append(detail);
+   }
+  }
+  if(!side.causes.length)card.append(paragraph('该主题暂无可定位的操作错误。'));
+  panel.append(card);
+ }
+}
 const modes={similar:'相似学生',same:'同分异因',pair:'两人对照'};
 function menu(){
  bar.append(tag('strong','对照'));
  panel.append(tag('h2','选择对照方式'));
+ if(new Set(scope().map(s=>s.classroom)).size>1){
+  const open=btn('',()=>load(signal=>api('classrooms',{stage:page.stage,classroom:classroom()},signal),
+   ({comparisons})=>visit({kind:'classrooms',comparisons,idx:0})),'card option');
+  open.append(tag('strong','两班错因对照　›'),paragraph('对比同一次测验的主题得分、错因和讲评重点。'));panel.append(open);
+ }
  for(const [key,note] of [['similar','从共性错因或一名学生出发，点亮有相同错误的学生。'],
   ['same','在同一次测验中，查找得分相同、操作错误不同的学生。'],
   ['pair','并排核对两名学生的学情和同题作答。']]){
@@ -488,8 +533,14 @@ function pair(){
  bar.append(tag('strong','两人对照'),small(stageName(stage)));
  const cards=[a,b].map((id,index)=>{
   const s=page.summaries[index];
-  const card=box('card',btn(display(id)+' ›',()=>select(id,stage)),tag('h2',pct(s.rate)),
-   small((stage==='first'?'N01':'正式')+'得分率 · '+s.records+' 份作答'));
+  const card=box('card',btn(display(id)+' ›',()=>select(id,stage)));
+  if(s.topic){
+   const t=s.topic;
+   card.append(small(t.node+' · '+themes[t.theme]),tag('h2',t.score+' / '+t.possible+' 分'),
+    paragraph('该主题主要错因　'+t.cause));
+  }
+  card.append(small((stage==='first'?'N01':'N01 + N02')+' 总得分率 '+pct(s.rate)+' · '+s.records+' 份作答'));
+  if(s.issues.length)card.append(tag('strong',stageName(stage)+' · 个人诊断'));
   for(const i of s.issues){
    const line=paragraph(i.category+' · ');
    line.append(keyword(i.label,()=>select(id,stage,i.skill)));card.append(line);

@@ -27,6 +27,12 @@
       <h1 id="login-title">登录</h1>
       <p class="login-sub">教师账号进入班级学情；学生账号进入自己的学习主界面。</p>
       <form id="login-form" novalidate>
+        <fieldset id="batches" hidden disabled aria-label="选择数据批次">
+          <label><input type="radio" name="dataset_id" value="finals-public" data-example="S001" checked>
+            <span>公开批<small>N01 · N02 · N03</small></span></label>
+          <label><input type="radio" name="dataset_id" value="finals-eval" data-example="">
+            <span>独立评测批<small>H1 · N01 · H2 · N02</small></span></label>
+        </fieldset>
         <label class="login-field">
           <span>用户名</span>
           <input id="username" name="username" autocomplete="username" required
@@ -41,7 +47,7 @@
         <button id="login-submit" class="login-button" type="submit">登录</button>
       </form>
       <footer class="login-foot">
-        <p>本机演示账号：<code>teacher</code> / <code class="password-hint">123456</code>，学生账号为学号（如 <code>S001</code>）。</p>
+        <p>本机演示账号：<code>teacher</code> / <code class="password-hint">123456</code>，学生账号为学号（如 <code id="example">S001</code>）。</p>
         <p class="login-note">默认在本机处理数据。启用星伴 AI 后，所选模型会收到去标识的学习摘要。关闭启动窗口后需重新登录。</p>
       </footer>
     </section>

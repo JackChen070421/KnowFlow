@@ -365,9 +365,19 @@ def read_exports(archive):
 
 
 def prepare_exports(archive):
+    return _prepare_exports(*read_exports(archive))
+
+
+def rostered_exports(archive):
+    """Keep the current class separately from each event's historical class."""
+    source = read_exports(archive)
+    roster = _unique(source[1]["模拟学生"], "学生编号")
+    return {sid: r["模拟班级编号"] for sid, r in roster.items()}, _prepare_exports(*source)
+
+
+def _prepare_exports(headers, tables, exams, practice):
     from collections import Counter, defaultdict
 
-    headers, tables, exams, practice = read_exports(archive)
     roster = tables["模拟学生"]
     topics = _unique(tables["课程要求"], "指标编号")
     materials = {r["材料编号"]: material(r) for r in tables["题目与材料"]}

@@ -26,8 +26,8 @@ function select(items,current,label){
  for(const [id,name] of items)s.add(new Option(name,id,false,id===current));
  return s;
 }
-async function requestJournal(viewer,payload){
- const opts={headers:{'X-KnowFlow-Companion':'1','X-KnowFlow-Viewer':encodeURIComponent(viewer),'Content-Type':'application/json'}};
+async function requestJournal(viewer,payload,dataset){
+ const opts={headers:{'X-KnowFlow-Companion':'1','X-KnowFlow-Viewer':encodeURIComponent(viewer),'X-KnowFlow-Dataset':dataset,'Content-Type':'application/json'}};
  if(payload){
   opts.method='POST';opts.body=JSON.stringify({...payload,viewer});
  }
@@ -36,8 +36,8 @@ async function requestJournal(viewer,payload){
  if(!res.ok)throw Object.assign(Error(result.error||'学伴暂不可用'),{status:res.status,reason:result.reason});
  return result;
 }
-export async function readHistory(viewer){
- return (await requestJournal(viewer)).events;
+export async function readHistory(viewer,dataset){
+ return (await requestJournal(viewer,null,dataset)).events;
 }
 export function mount(progress,rows=[],report=null){
  const host=tag('div');document.body.append(host);
@@ -63,7 +63,7 @@ export function mount(progress,rows=[],report=null){
  const actions=(...buttons)=>{const d=tag('div',null,'actions');d.append(...buttons);return d};
  function say(text){notice.textContent=text}
  async function api(op,params={}){
-  return requestJournal(progress.student_id,op&&{op,revision:state.revision,...params});
+  return requestJournal(progress.student_id,op&&{op,revision:state.revision,...params},progress.dataset_id);
  }
  async function transact(fn,onError=say){
   if(busy)return;
@@ -392,6 +392,11 @@ export function mount(progress,rows=[],report=null){
   },'danger');
   const memory=tag('details');
   memory.append(tag('summary','学习记录与隐私'),tag('p','对话、自测与偏好按账号保存在本机。清空后无法恢复，不影响正式测验成绩。'),clear);
+  if(progress.dataset_id==='finals-eval'){
+   group.replaceChildren(field('讲解偏好',styles));
+   slot.replaceChildren(title,group,tag('p','独立评测批仅使用本机讲解。'),note,memory);
+   update();return;
+  }
   slot.replaceChildren(title,group,
    tag('p','启用后，模型会根据去标识的主题得分率、测验步骤、追问与自测摘要和偏好提供学习建议。姓名、学号、作答及聊天原文留在本机。调用可能收费，刷新后密钥失效。'),
    actions(enable,local),note,memory);

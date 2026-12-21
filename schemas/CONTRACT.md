@@ -1,8 +1,10 @@
 # 数据契约 · 总决赛里程碑 v2.0
 
-决赛公开批学生星图的 ranks 按全班及各主题返回本人名次、得分率和分段人数。leaders 最多五项，字段为 rank、name、self、percent。percent 是正式有效得分除以相应满分的百分数，按一位小数排名，同分并列。企业赛回放不增加他人的掌握度。
+决赛网站登录时可选公开批或[独立评测批](finals/evaluation.md)，默认公开批。登录后的数据范围由会话确定。教师端使用[班级授权与阶段查询](finals/teacher.md)，评测批的 H1、H2 仅用于练习复核。两批账号和日志分开存储，独立评测批仅用本机规则。
 
-决赛学生端的[学伴学习日志 v1.2](finals/companion.md)与正式数据、诊断产物和评测批隔离。仅用于本人续学和学习建议。学生主动启用模型后，服务端只通过 [llm_summary](llm/llm_summary.schema.json) 的 adviceFacts 提供去标识统计。建议只作学习参考，不能改写正式诊断。
+决赛学生星图的 ranks 按全班及各主题返回本人名次、得分率和分段人数。leaders 最多五项，字段为 rank、name、self、percent。percent 是正式有效得分除以相应满分的百分数，按一位小数排名，同分并列。企业赛回放不增加他人的掌握度。
+
+决赛学生端的[学伴学习日志 v1.2](finals/companion.md)按批次和账号隔离，独立于正式数据与诊断产物。仅用于本人续学和学习建议。公开批学生主动启用模型后，服务端只通过 [llm_summary](llm/llm_summary.schema.json) 的 adviceFacts 提供去标识统计。建议只作学习参考，不能改写正式诊断。
 
 总决赛入口为 [canonical 2.0.0](finals/README.md) 与 [机器契约](finals/dataset.schema.json)。独立命名空间，原生编号只在 dataset_id 内唯一。正式测验与补充作答分开取数。下游禁止使用目录最新时间、旧版编号偏移或旧画像推断当前批次。每次改动先更新契约与合成用例，再运行构建、重算及隔离检查。
 

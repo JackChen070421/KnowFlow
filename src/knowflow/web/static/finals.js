@@ -1,7 +1,7 @@
 'use strict';
 const el = id => document.getElementById(id);
 const label = {included:'纳入统计', quarantined:'隔离复核', superseded:'已被修订',
-  pending:'待评分', not_attempted:'未作答', theme_mismatch:'主题不一致',
+  invalid_points:'评分点缺失或越界', pending:'待评分', not_attempted:'未作答', theme_mismatch:'主题不一致',
   outside_node:'超出测验范围', max_mismatch:'满分不一致', out_of_range:'得分越界',
   point_total:'分项合计不符', point_set:'评分点不匹配', point_range:'分项得分越界',
   status_conflict:'状态冲突', missing_answer:'缺少答案', missing_process:'缺少过程',
@@ -12,8 +12,7 @@ function add(parent, tag, text) {
   parent.append(item);
   return item;
 }
-// The authored curriculum describes the public batch only. Never mix evaluation
-// records with its question identifiers or pass attempts into the map.
+// Only use the server-approved course and role-scoped questions.
 function enableMap(questions, progress) {
   const open = el('open-map'), panel = el('map-view');
   const audit = document.querySelector('main');
@@ -90,11 +89,18 @@ preferences.onclick = event => {
       event.clientY < r.top || event.clientY > r.bottom) preferences.close();
 };
 function show(data) {
+  const evaluation = data.dataset_id === 'finals-eval';
+  if (evaluation) {
+    label.not_attempted='缺考';
+    el('stage').replaceChildren(new Option('全部节点',''),
+      ...['H1','N01','H2','N02'].map(n => new Option(n + (n.startsWith('H') ? ' 日常练习' : ' 正式测验'),n)));
+    el('decision').querySelector('[value="superseded"]')?.remove();
+  }
   if (data.role==='teacher' && location.search==='?audit=1') {
     el('open-map').hidden=false;
     el('open-map').textContent='返回班级学情星图';
     el('open-map').onclick=()=>location.assign('/teacher');
-  } else if (data.dataset_id === 'finals-public') {
+  } else if (data.dataset_id === 'finals-public' || data.star_progress) {
     enableMap(data.questions, data.role === 'student' ? data.star_progress : null);
     if (data.star_progress) {
       const companion = import('./companion.mjs');
@@ -102,7 +108,7 @@ function show(data) {
         .then(([{makeReport},{mountReport}])=>{
           const report=makeReport(data.student_report,data.attempts);
           mountReport(report,data.questions,data.star_progress,
-            async ()=>(await companion).readHistory(data.star_progress.student_id));
+            async ()=>(await companion).readHistory(data.star_progress.student_id,data.dataset_id));
           return report;
         });
       companionSettings = Promise.all([companion,learning]).then(([{mount},report])=>mount(data.star_progress, data.attempts.map(({node_id,decision,score,max_score}) => ({node_id,decision,score,max_score})),report))
@@ -113,14 +119,16 @@ function show(data) {
   }
   document.body.classList.add('ready');
   const teacher = data.role === 'teacher';
-  el('info').textContent = [data.dataset_id, 'v' + data.schema_version,
+  el('info').textContent = [evaluation ? '独立评测批' : '公开批', 'v' + data.schema_version,
     teacher ? '教师视图' : '我的作答', '只读 · 展开查看原始作答，分数保留原值'].join('　');
   if (teacher) {
-    const {formal:f, supplement:s} = data.quality;
+    const {formal:f, practice, supplement} = data.quality;
+    const s = practice || supplement;
     el('stats').hidden = false;
     add(el('stats'),'div', '正式测验　' + f.participants + ' 人 · ' + f.rows + ' 条原始记录 · ' + f.events +
-      ' 个事件 · ' + f.included + ' 条纳入 · ' + f.quarantined + ' 条隔离 · ' + f.pending + ' 条待评分 · ' + f.not_attempted + ' 条未作答');
-    add(el('stats'),'div', '补充练习　' + s.participants + ' 人 · ' + s.included + ' 条纳入 · ' + s.repeats + ' 次重做 · 与正式测验分开统计');
+      ' 个事件 · ' + f.included + ' 条纳入 · ' + f.quarantined + ' 条隔离 · ' + f.pending + ' 条待评分 · ' + f.not_attempted + (evaluation?' 条缺考记录':' 条未作答'));
+    if (practice) add(el('stats'),'div', '日常练习　' + s.participants + ' 人 · ' + s.rows + ' 条记录 · ' + s.included + ' 条纳入 · ' + s.pending + ' 条待评分 · 不计入正式成绩');
+    else add(el('stats'),'div', '补充练习　' + s.participants + ' 人 · ' + s.included + ' 条纳入 · ' + s.repeats + ' 次重做 · 与正式测验分开统计');
   } else {
     for (const opt of [...el('decision').options]) if (['review','superseded'].includes(opt.value)) opt.remove();
   }
@@ -143,7 +151,8 @@ function show(data) {
       add(details,'pre',[data.questions[r.material_id], '作答　' + (r.answer_raw || '未提供'),
         r.process_raw, r.point_scores.map(p => p.point_id + ' = ' + p.score).join('　')].filter(Boolean).join('\n'));
       if (teacher) {
-        add(details,'div', (r.node_id === 'N03' ? '补充作答' : '正式作答') + ' · 逻辑行 ' + r.source_row + ' · 修订 ' +
+        if (evaluation) add(details,'div', (r.node_id.startsWith('H') ? '日常练习' : '正式测验') + ' · 作答记录表第 ' + r.source_row + ' 行');
+        else add(details,'div', (r.node_id === 'N03' ? '补充作答' : '正式作答') + ' · 逻辑行 ' + r.source_row + ' · 修订 ' +
           r.revision + (r.superseded_by ? ' → ' + r.superseded_by : ''));
         if (r.flags.length) add(details,'div',r.flags.map(key => label[key] || key).join(' · ')).className = 'warning';
       }

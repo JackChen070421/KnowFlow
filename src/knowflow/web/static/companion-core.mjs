@@ -224,8 +224,9 @@ export function learningMemories(events){
  }
  return [...groups.values()].reverse();
 }
-export function countStages(rows){
- return ['N01','N02','N03'].map(id=>{
+export function countStages(rows,evaluation=false){
+ const nodes=evaluation?['H1','N01','H2','N02']:['N01','N02','N03'];
+ return nodes.map(id=>{
   const all=rows.filter(r=>r.node_id===id);
   const valid=all.filter(r=>r.decision==='included'&&Number.isFinite(r.score)&&r.max_score>0);
   const sum=key=>valid.reduce((a,r)=>a+r[key],0);

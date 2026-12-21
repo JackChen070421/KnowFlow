@@ -131,6 +131,18 @@ def csv_bytes(header, rows):
     return buf.getvalue().encode("utf-8-sig")
 
 
+def event_order(event):
+    return event["student_id"], event["submitted_at"], event["record_id"]
+
+
+def exported_issue(issue):
+    return (
+        not issue["skill"].startswith("review.")
+        and bool(issue["loss_indicators"])
+        and issue["category"] != "未发现问题"
+    )
+
+
 def evaluate(archive):
     headers, catalog, topics, events, stats = prepare_exports(archive)
     if headers != [ANSWER, DIAG]:
@@ -139,7 +151,7 @@ def evaluate(archive):
     exposures = defaultdict(list)
     seen = {}
     records = []
-    for event in sorted(events, key=lambda e: (e["student_id"], e["submitted_at"], e["record_id"])):
+    for event in sorted(events, key=event_order):
         sid = event["student_id"]
         if not event["absent"]:
             exposures[sid].append(event)
@@ -170,11 +182,7 @@ def evaluate(archive):
         ):
             skill = issue["skill"]
             # A missing process, unmatched final answer or context alone is not a cause.
-            if (
-                skill.startswith("review.")
-                or not issue["loss_indicators"]
-                or issue["category"] == "未发现问题"
-            ):
+            if not exported_issue(issue):
                 continue
             n, e = issue["opportunities"], issue["errors"]
             level = frequency(n, e)

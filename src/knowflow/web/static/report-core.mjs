@@ -25,6 +25,7 @@ export function questionCode(text=''){
  const n=text.match(/\bq\s*(\d{1,3})(?!\d)|第\s*(\d{1,3})\s*题/i);
  return n?'Q'+(n[1]||n[2]).padStart(3,'0'):null;
 }
+export const isExtra=node=>['N03','H1','H2'].includes(node);
 export function makeReport(report,rows){
  const byId=new Map(rows.filter(r=>r.decision==='included').map(r=>[r.record_id,r]));
  const items=report.items.map(i=>{
@@ -53,7 +54,7 @@ export function diagnosisReason(item,formal=false){
  const snapshot=formal?'formal':'combined';
  const {errors,opportunities:n}=item.counts[snapshot];
  const status=formal?item.before:item.category;
- const observed=item.evidence.filter(o=>(!formal||o.row.node_id!=='N03')&&['correct','error'].includes(o.verdict));
+ const observed=item.evidence.filter(o=>(!formal||!isExtra(o.row.node_id))&&['correct','error'].includes(o.verdict));
  const base=n?'可观察 '+n+' 次，错 '+errors+' 次。':'还没有能独立判断这一步的作答。';
  const last=observed.at(-1);
  if(status==='持续存在')return base+'错误超过一半，最近一次仍错。';
@@ -61,12 +62,12 @@ export function diagnosisReason(item,formal=false){
  if(status==='已改正')return base+'最近一次涉及此步骤的测验至少有两次观察，全部正确。';
  if(status==='未发现问题')return base+(n?'现有证据未显示需要专项巩固。':'');
  if(status==='待核实'&&errors)return base+(n<3?'样本还少，需要用新题确认。':last?.verdict==='correct'?'最近一次做对了，还需确认是否稳定。':'还不能确认这是持续性错误。');
- return base+(item.flags.some(o=>(!formal||o.row.node_id!=='N03')&&o.verdict!=='error')?'仅凭失分或答案不能确定具体错因。':'暂不判断为薄弱点。');
+ return base+(item.flags.some(o=>(!formal||!isExtra(o.row.node_id))&&o.verdict!=='error')?'仅凭失分或答案不能确定具体错因。':'暂不判断为薄弱点。');
 }
 export function changeNote(item){
  const {errors,opportunities:n}=item.counts.supplement;
  if(!item.after)return '暂无可用的补充作答，保留正式判断。';
- const extra=item.evidence.filter(e=>e.row.node_id==='N03');
+ const extra=item.evidence.filter(e=>isExtra(e.row.node_id));
  if(!n)return extra.length?'补充记录没有可独立判断的步骤，保留原判断。':'补充作答没有涉及这一步，保留原判断。';
  const repeats=extra.filter(e=>e.trace?.repeat_of&&['error','correct'].includes(e.verdict)).length;
  return '补充观察 '+n+' 次，错 '+errors+' 次。'+(repeats?'其中 '+repeats+' 次是同题重做。':'')+
@@ -110,7 +111,7 @@ export function studyReply(doc,q,path=[],selected='',useAI=false){
  const prev=path.at(-1), prior=prev?.answer?.startsWith(heading);
  const code=questionCode(q);
  const explicit=topicFor(q);
- const update=/补测|复测|补充|N03|前后.{0,5}(变化|对比)|改判|有什么变化/i.test(q);
+ const update=/补测|复测|补充|日常练习|H[12]|N03|前后.{0,5}(变化|对比)|改判|有什么变化/i.test(q);
  const report=/学习报告|诊断报告|诊断依据|我的诊断|哪些题|哪几题|哪道题.*(错|分)|错题|错在|错了哪|哪.*失分|我的错因|薄弱(点|项)|不熟练|我.*哪.*错|我.*错.*哪|我.*哪里.*不好|我.*错了几|我.*几道.*错|我.*哪些.*问题/.test(q);
  const firstPlan=!useAI&&!explicit&&/我该先学什么|我先学什么|我该先练什么|给我.{0,3}学习建议|^学习建议|我应该先学什么/.test(q);
  const plan=firstPlan||/学习建议|复习计划|建议清单|学习清单|怎么练|怎么补|先练什么|怎么巩固/.test(q);
@@ -140,7 +141,7 @@ export function studyReply(doc,q,path=[],selected='',useAI=false){
   if(!doc.supplement_count)return response(doc.supplement_total?'补充作答还没有有效评分，正式判断暂时保留。':'你还没有补充作答。目前只能看 N01、N02 的判断。','compare');
   const scope=code||explicit||same;
   const group=scope?(item?[item]:[]):doc.changes;
-  return response((scope?'':'N03 有 '+doc.supplement_count+' 条有效作答，'+doc.changes.length+' 项判断发生变化。\n')+
+  return response((scope?'':(doc.dataset_id==='finals-eval'?'H1、H2':'N03')+' 有 '+doc.supplement_count+' 条有效作答，'+doc.changes.length+' 项判断发生变化。\n')+
    (group.length?group.map(i=>i.title+' · '+changeNote(i)).join('\n'):scope?'该知识点没有对应的补充诊断。':'已有问题没有改判，可查看同类证据的变化。'),'compare');
  }
  if(!item)return response(explicit?'这一步暂时没有对应的诊断，可以先做一道自测。':'目前没有需要单独核查的步骤。可以在星图里选择一个知识点自测。');
@@ -191,7 +192,7 @@ export function studyReply(doc,q,path=[],selected='',useAI=false){
 export function reportLink(doc,event){
  if(!event?.answer.startsWith(heading))return null;
  const item=doc.items.find(i=>event.answer.startsWith(heading+i.title+'\n'));
- const tab=/补测|补充|变化|改判|N03|复测/i.test(event.question)?'compare':
+ const tab=/补测|补充|变化|改判|日常练习|H[12]|N03|复测/i.test(event.question)?'compare':
  /练|建议|复习|提示|答案|解法|下一步|分钟|没听懂|再讲|先学|怎么(做|解|算|改)/.test(event.question)?'plan':'diagnosis';
  return {tab,skill:item?.skill,code:questionCode(event.question)||questionCode(event.answer)};
 }

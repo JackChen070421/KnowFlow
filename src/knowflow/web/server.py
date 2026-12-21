@@ -11,9 +11,12 @@ import json
 import sys
 import time
 import traceback
+from dataclasses import dataclass
+from html import escape
 from http.cookies import SimpleCookie
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+from typing import TYPE_CHECKING
 from urllib.parse import parse_qs, unquote, urlsplit
 
 from knowflow.contracts import repo_root
@@ -26,6 +29,9 @@ from knowflow.web.data import read_json
 from knowflow.web.learning import LearningStore
 from knowflow.web.star_progress import replay_standings
 from knowflow.web.training import TrainingStore
+
+if TYPE_CHECKING:
+    from knowflow.web.teacher_workspace import Workspace
 
 STATIC = Path(__file__).with_name("static")
 ASSETS = {
@@ -138,6 +144,13 @@ class LocalHTTPServer(ThreadingHTTPServer):
     allow_reuse_address = sys.platform != "win32"
 
 
+@dataclass
+class Batch:
+    data: dict
+    auth: AuthStore | None
+    workspace: Workspace | None = None
+
+
 def create_server(
     run: Path,
     snapshot: dict,
@@ -147,14 +160,24 @@ def create_server(
     thresholds_provider=None,
     finals: bool = False,
     journal_path: Path | None = None,
+    evaluation: tuple[dict, AuthStore] | None = None,
 ) -> ThreadingHTTPServer:
-    journal = None
-    workspace = None
-    if finals and auth is not None and snapshot["dataset_id"] == "finals-public":
+    default_id = snapshot["dataset_id"] if finals else "legacy"
+    batches = {default_id: Batch(snapshot, auth)}
+    if finals and auth is not None and default_id == "finals-public":
+        from knowflow.web.evaluation import is_evaluation
         from knowflow.web.teacher_workspace import Workspace
 
-        journal = Journal(journal_path or repo_root() / "data/learning/finals-public/companion.sqlite3")
-        workspace = Workspace(snapshot, auth, journal)
+        if evaluation is not None:
+            data, accounts = evaluation
+            if not is_evaluation(data) or accounts is auth:
+                raise ValueError("invalid independent evaluation batch")
+            batches[data["dataset_id"]] = Batch(data, accounts)
+        for key, batch in batches.items():
+            path = repo_root() / "data/learning" / key / "companion.sqlite3"
+            if journal_path:
+                path = journal_path if key == default_id else journal_path.with_name("eval-" + journal_path.name)
+            batch.workspace = Workspace(batch.data, batch.auth, Journal(path))
     if not finals:
         training = TrainingStore(repo_root() / 'data/training' / snapshot['meta']['dataset_id'], snapshot)
         knowledge_base = read_json(run / "knowledge_base.json")
@@ -384,9 +407,16 @@ def create_server(
             return morsel.value if morsel else None
 
         def account(self) -> Account | None:
+            self.batch = batches[default_id]
             if auth is None:
                 return OPEN_ACCOUNT
-            return auth.resolve(self.session_token())
+            token = self.session_token()
+            for batch in batches.values():
+                account = batch.auth.resolve(token)
+                if account:
+                    self.batch = batch
+                    return account
+            return None
 
         def require_teacher(self, account: Account) -> bool:
             if account.role == "teacher":
@@ -406,9 +436,25 @@ def create_server(
             body = self.rfile.read(length) if length > 0 else b""
             return body
 
+        def stale_batch(self):
+            expected = self.headers.get("X-KnowFlow-Dataset")
+            if expected and expected != self.batch.data.get("dataset_id"):
+                self.json({"error": "登录批次已变化，请刷新页面。"}, 409)
+                return True
+            return False
+
         def companion(self, account, payload=None):
+            if self.stale_batch():
+                return
+            journal = self.batch.workspace.journal if self.batch.workspace else None
             if journal is None or account.role != "student" or not account.student_id:
-                self.json({"error": "仅限登录的公开批学生"}, 403)
+                self.json({"error": "仅限登录的学生"}, 403)
+                return
+            if (
+                self.batch.workspace.evaluation and payload
+                and payload.get("op") in ("advise", "explain")
+            ):
+                self.json({"error": "独立评测批仅使用本机讲解。"}, 403)
                 return
             if self.headers.get("X-KnowFlow-Companion") != "1":
                 self.json({"error": "缺少本机请求头"}, 403)
@@ -420,7 +466,7 @@ def create_server(
                 if payload and payload.get("op") == "advise":
                     from knowflow.web.companion_advice import advise
 
-                    value, status = advise(snapshot, journal, account, payload)
+                    value, status = advise(self.batch.data, journal, account, payload)
                 else:
                     value, status = journal.handle(account, payload)
             except ValueError as exc:
@@ -431,6 +477,9 @@ def create_server(
                 self.json(value, status)
 
         def teacher_request(self, account, op, payload):
+            if self.stale_batch():
+                return
+            workspace = self.batch.workspace
             if not workspace or account.role != "teacher" or (
                 op != "bootstrap" and self.headers.get("X-KnowFlow-Teacher") != "1"
             ):
@@ -460,9 +509,14 @@ def create_server(
             if path in PUBLIC_PAGES:
                 page = (STATIC / "login.html").read_text(encoding="utf-8")
                 if finals:
-                    page = page.replace("S001", snapshot["students"][0]["student_id"]).replace(
+                    page = page.replace("S001", escape(snapshot["students"][0]["student_id"])).replace(
                         "教师账号进入班级学情；学生账号进入自己的学习主界面。",
                         "总决赛 · 教师可核查全班数据，学生仅查看个人作答。"
+                    )
+                if len(batches) > 1:
+                    example = escape(batches["finals-eval"].data["students"][0]["student_id"])
+                    page = page.replace('id="batches" hidden disabled', 'id="batches"').replace(
+                        'data-example=""', f'data-example="{example}"'
                     )
                 self.respond(page.encode("utf-8"), "text/html")
                 return
@@ -471,7 +525,10 @@ def create_server(
                 return
             if path == "/api/session":
                 account = self.account()
-                self.json({**account.as_dict(), "auth_enabled": auth is not None} if account else {"authenticated": False, "auth_enabled": auth is not None})
+                session = account.as_dict() if account else {"authenticated": False}
+                if finals and account:
+                    session["dataset_id"] = self.batch.data["dataset_id"]
+                self.json({**session, "auth_enabled": auth is not None})
                 return
             if path in SESSION_PAGES:
                 account = self.account()
@@ -489,7 +546,7 @@ def create_server(
                 if path == "/teacher" and account.role != "teacher":
                     self.redirect(home)
                     return
-                if workspace and account.role == "teacher" and path == "/teacher" and urlsplit(self.path).query != "audit=1":
+                if self.batch.workspace and account.role == "teacher" and path == "/teacher" and urlsplit(self.path).query != "audit=1":
                     self.respond((STATIC / "teacher.html").read_bytes(), "text/html")
                     return
                 if finals:
@@ -503,6 +560,7 @@ def create_server(
                 self.json({"error": "请先登录。"}, 401)
                 return
             if finals:
+                workspace = self.batch.workspace
                 if path.startswith("/api/finals/teacher/books/"):
                     if not workspace or account.role != "teacher" or not workspace.allowed(account):
                         self.json({"error": "仅限授权教师。"}, 403)
@@ -522,7 +580,8 @@ def create_server(
                         if not allowed:
                             self.json({"error": "没有已授权班级。"}, 403)
                             return
-                    self.json(project(snapshot, account, leaderboard_names(account), allowed))
+                    names = self.batch.auth.student_display_names() if account.role == "student" and self.batch.auth else {}
+                    self.json(project(self.batch.data, account, names, allowed))
                 elif path == "/api/finals/companion":
                     self.companion(account)
                 else:
@@ -697,15 +756,25 @@ def create_server(
                     return
                 username = str(payload.get("username") or "")
                 password = str(payload.get("password") or "")
-                account = auth.authenticate(username, password)
-                if account is None:
+                key = payload.get("dataset_id", default_id)
+                if not isinstance(key, str) or key not in batches:
+                    self.json({"error": "该批次不可用，请刷新登录页。"}, 400)
+                    return
+                selected = batches[key]
+                account = selected.auth.authenticate(username, password)
+                if account is None or (
+                    selected.workspace and account.role == "student"
+                    and account.student_id not in selected.workspace.roster
+                ):
                     time.sleep(LOGIN_FAILURE_DELAY)
                     self.json({"error": "用户名或密码不正确。"}, 401)
                     return
-                token = auth.new_session(account)
+                for batch in batches.values():
+                    batch.auth.drop(self.session_token())
+                token = selected.auth.new_session(account)
                 cookie = (
                     f"{COOKIE_NAME}={token}; Path=/; HttpOnly; SameSite=Strict; "
-                    f"Max-Age={auth.ttl}"
+                    f"Max-Age={selected.auth.ttl}"
                 )
                 home = "/teacher" if account.role == "teacher" else "/student"
                 self.json(
@@ -731,7 +800,7 @@ def create_server(
                     self.json({"error": "缺少本机请求头，已拒绝。"}, 403)
                     return
                 if auth is not None:
-                    auth.drop(self.session_token())
+                    self.batch.auth.drop(self.session_token())
                 cleared = f"{COOKIE_NAME}=; Path=/; HttpOnly; SameSite=Strict; Max-Age=0"
                 self.json({"ok": True}, cookies=(cleared,))
                 return

@@ -70,7 +70,7 @@ export function studentStars(source,showGrowth=false){
   const results=new Map(points.map(p=>[p,pointResult(index[p.id],source)]));
   for(const p of points)p.statusColor=index[p.id].statusColor;
   // Only keep point IDs in this tab, partitioned by batch, account and test.
-  const key=(growth?'kf.ecology.v1.':'kf.star.v1.')+JSON.stringify([replay?'official-v1':'finals-public',source.student_id,source.profile?.node_id]);
+  const key=(growth?'kf.ecology.v1.':'kf.star.v1.')+JSON.stringify([replay?'official-v1':source.dataset_id||'finals-public',source.student_id,source.profile?.node_id]);
   let cached;
   try{cached=JSON.parse(sessionStorage.getItem(key))}catch{}
   const passed=new Set(Array.isArray(cached?.passed)?cached.passed:[]);
@@ -93,7 +93,8 @@ export function studentStars(source,showGrowth=false){
   const atlas=root.querySelector('.atlas'),main=root.querySelector('.explorer');
   atlas.classList.add('student-map');
   main.insertAdjacentHTML('beforeend',symbols+panel);
-  root.querySelector('h1').textContent='我的知识星图';
+  const evaluation=source.dataset_id==='finals-eval';
+  root.querySelector('h1').textContent=evaluation?'我的知识星图 · 独立评测批':'我的知识星图';
   const toggle=button('',()=>{
    const chat=root.host.hasAttribute('data-chat');
    if(chat)window.dispatchEvent(new Event('kf-collapse'));
@@ -187,7 +188,7 @@ export function studentStars(source,showGrowth=false){
     tag('h3','班级排行榜'),tag('p','同班同一范围内按百分比保留一位小数排名，同分并列。无有效证据的同学不参与排名。榜单展示前五位同学的名称'+(replay?'':'和正式得分率')+'。未设置名称时使用匿名昵称。下方显示各分段人数和名次范围。'),
     tag('h3','随堂小测'),tag('p',growth?'答对会短暂闪亮，仅在本标签页记录。小测不改变星球生态、诊断、成绩或排名。':'自测通过也可点亮星点，记录仅保留在当前浏览器标签页。自测不修改正式成绩、诊断或班级排名。破折号表示暂无评分。'))
    if(growth)body.append(tag('h3','星球生态'),tag('p','星球按正式作答中的具体操作显示。无直接记录或只有一次观察时保留雾层。多次同类错误呈现荒漠，偶发或待核实呈现萌芽。两份未见问题的直接记录呈现绿洲。已改正或至少三份直接记录未见问题且无其他待核实操作时呈现繁盛，计入点亮。生态仅帮助阅读证据，不代表掌握概率。'),
-    tag('p','点开星球生长，可回看 N01 与正式测验的差异。有补充作答时可另看含 N03 的复核。橙色虚线从关联题指向曾直接出错的操作，点击追溯可核对记录。'))
+    tag('p','点开星球生长，可回看 N01 与正式测验的差异。'+(evaluation?'可加入 H1、H2 日常练习复核。':'有补充作答时可另看含 N03 的复核。')+'橙色虚线从关联题指向曾直接出错的操作，点击追溯可核对记录。'))
   });
   function notify(p,text){
    const news=$('news');clearTimeout(timer);

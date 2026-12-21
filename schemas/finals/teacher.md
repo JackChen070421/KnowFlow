@@ -1,8 +1,8 @@
 # 教师学情星图 v1 · M0–M2
 
-仅登录 finals-public 教师。授权使用本机账号文件中独立字段 teacher_classes（班级编号数组），显式空数组禁止访问。未配置时只有预置 teacher 账号可看本批全部班级。修改后重启生效。个人偏好 classes 不参与授权。旧核查 /api/finals 同步过滤。评测批与无登录准备模式不提供此工作区。
+仅限已登录的公开批或独立评测包教师。授权使用本机账号文件中独立字段 teacher_classes（班级编号数组），显式空数组禁止访问。未配置时只有预置 teacher 账号可看本批全部班级。修改后重启生效。个人偏好 classes 不参与授权。旧核查 /api/finals 同步过滤。无登录准备模式不提供此工作区。评测批关闭在线模型和公开批教材文件。
 
-/api/finals/teacher/bootstrap 用 GET，仅返回授权班级、学生编号及展示名、正式作答量与得分率、可用模型预设与可用教材编号 books。其余用 POST 同源 JSON 和 X-KnowFlow-Teacher: 1，参数见 teacher.schema.json。first 仅 N01，formal 默认 N01+N02，combined 另列 N03，成绩仍取正式。无数据保留学生。
+/api/finals/teacher/bootstrap 用 GET，返回 dataset_id、授权班级、学生编号及展示名、正式作答量与得分率、可用模型预设与可用教材编号 books。其余用 POST 同源 JSON 和 X-KnowFlow-Teacher: 1，参数见 teacher.schema.json。first 仅 N01，formal 默认 N01+N02，combined 在公开批另列 N03，在独立评测包另列 H1 和 H2，成绩仍取正式。无数据保留学生。
 
 - student 按 student、stage、days 返回各主题统计、操作判断及引用、正确与错误观察、顺序、变更和行为聚合。行为只含最近 7 或 30 天主题和事件类型次数，按当前账号与学生双键读取，清空后下次读取即失效。无聊天、时间线、会话、逐条事件与自述文本。
 - student.issues 中使用自编补测的条目另有 probe_guide。solution 和 check 仅供教师查看，不进入学生报告或模型摘要。

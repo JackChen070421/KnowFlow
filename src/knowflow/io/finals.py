@@ -23,12 +23,12 @@ VERSION = "2.0.0"
 def records(
     data: dict,
     *,
-    stage: Literal["formal", "supplement", "combined"] = "formal",
+    stage: Literal["formal", "supplement", "practice", "combined"] = "formal",
     view: Literal["included", "latest", "audit"] = "included",
     student_id: str | None = None,
 ) -> list[dict]:
     """Filter explicitly. Baseline never includes official supplemental attempts."""
-    if stage not in ("formal", "supplement", "combined") or view not in (
+    if stage not in ("formal", "supplement", "practice", "combined") or view not in (
         "included",
         "latest",
         "audit",

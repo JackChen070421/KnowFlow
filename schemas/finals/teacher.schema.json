@@ -19,6 +19,9 @@
     "key": {"type":"string","maxLength":256}
   },
   "$defs": {
+    "dataset_id": {"enum": ["finals-public", "finals-eval"]},
+    "evaluation_node": {"enum": ["H1", "N01", "H2", "N02"]},
+    "evaluation_frequency": {"enum": ["多次出现", "偶尔出现", "记录不足"]},
     "probeGuide": {
       "type":"object","additionalProperties":false,"required":["solution","check"],
       "properties":{"solution":{"type":"string","minLength":1},"check":{"type":"string","minLength":1}}

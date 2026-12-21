@@ -1,6 +1,110 @@
 import {storyContent,mountNodeVisual} from './course-stories.mjs';
 import {createMapLabels,placeQuestionCaption,relationTarget,relationHint,relationGroups,appendRelationSummary} from './star-labels.mjs';
-import {makeTopics,logicRanks,captionLevel,maxTopicZoom,questionZoom,restTilt,projection,rotateCamera} from './star-geometry.mjs';
+import {makeTopics,logicRanks,captionLevel,maxTopicZoom,questionZoom,restTilt,projection,rotateCamera,zoomCamera,wheelFactor,flightView} from './star-geometry.mjs';
+
+const tau=Math.PI*2;
+function generator(seed){
+ return ()=>{seed=(Math.imul(1664525,seed)+1013904223)>>>0;return seed/4294967296}
+}
+const rgb=c=>[1,3,5].map(n=>parseInt(c.slice(n,n+2),16)).join(',');
+export const rgba=(c,a)=>'rgba('+rgb(c)+','+a+')';
+export function haze(g,x,y,r,c,strength,squash=1,angle=0){
+ g.save();g.translate(x,y);g.rotate(angle);g.scale(1,squash);
+ const fade=g.createRadialGradient(0,0,0,0,0,r);
+ for(const [p,k] of [[0,1],[.2,.66],[.47,.27],[.76,.07],[1,0]])fade.addColorStop(p,rgba(c,strength*k));
+ g.fillStyle=fade;g.fillRect(-r,-r,2*r,2*r);g.restore()
+}
+
+export function clusterDust(t,seed,scale=1){
+ // Fine dust is decorative. Only the brighter, linked stars carry content.
+ const mist=generator(1101+seed),dust=[];
+ const spread=()=>mist()+mist()+mist()-1.5;
+ for(let i=0;i<1420;i++){
+  const r=Math.pow(mist(),1.45)*.365,a=mist()*tau;
+  const phase=(i%3)*tau/3+r*10.2+spread()*.53;
+  const theta=(i%5===0? a : phase), v=r*Math.cos(theta),u=r*Math.sin(theta)*.71;
+  const x=v*Math.cos(t.angle)-u*Math.sin(t.angle);
+  const z=v*Math.sin(t.angle)+u*Math.cos(t.angle);
+  dust.push({topic:t,xy:[t.xy[0]+x*scale,t.xy[1]+z*scale,t.xy[2]+spread()*(.024+r*.1)*scale],size:.48+Math.pow(mist(),3)*1.17,alpha:(.16+mist()*.55)*Math.min(r*18,1.06-r*1.45),white:mist()>.57});
+ }
+ return dust;
+}
+
+export function createBackdrop(canvas){
+ // A fixed set of world coordinates, independent of viewport size. The distant
+ // volume follows the same orbit as the graph but moves less under pan and zoom.
+ const cosmos=(()=>{
+  const random=generator(182),stars=[],clouds=[];
+  const noise=()=>random()+random()+random()-1.5;
+  while(stars.length<18500){
+   const x=random()*4-2,z=random()*4-2,h=random()*4-2;
+   if(x*x+z*z+h*h>4)continue;
+   stars.push({x,z,h,size:.43+random()**5*1.15,alpha:.14+random()*.42})
+  }
+  for(let i=0;i<335;i++){
+   const x=random()*3.3-1.65;
+   clouds.push({x,z:-.48*x+noise()*.56,h:noise()*.16,r:.06+random()*.29,
+    alpha:.012+random()*.048,tint:random()<.36?0:1})
+  }
+  const sprites=['#020421','#547ad0','#1c3670','#342863'].map(color=>{
+   const c=document.createElement('canvas');c.width=c.height=128;
+   haze(c.getContext('2d'),64,64,64,color,1);return c
+  });
+  return {stars,clouds,sprites}
+ })();
+ const backdrop=canvas.getContext('2d');
+ let lastSky='';
+ return function background(view,{W,H,rx,ry,canvasW=W,canvasH=H,dpr}){
+  const {az,tilt,x,y,k}=view;
+  const key=[az,tilt,x,y,k,W,H,canvasW,canvasH,dpr].join('/');
+  if(lastSky===key)return;
+  lastSky=key;
+  const g=backdrop,cs=Math.cos(az),sn=Math.sin(az),st=Math.sin(tilt),ct=Math.cos(tilt);
+  const scale=1+.115*Math.log(k);
+  const sx=canvasW*.51*scale,sy=canvasH*.67*scale;
+  const cx=canvasW/2+((W-canvasW)/2-rx*x*k)*.085;
+  const center=canvasH/2+((H-canvasH)/2-ry*y*k)*.085;
+  const {stars,clouds,sprites}=cosmos;
+  g.fillStyle='#030716';g.fillRect(0,0,canvasW,canvasH);
+  function cloud(u,v,r,color,opacity){
+   g.globalAlpha=opacity;
+   g.drawImage(sprites[color],u-r,v-r*.8,r*2,r*1.6)
+  }
+  const radius=Math.max(canvasW,canvasH)*scale;
+  cloud(cx,center,radius*.76,2,.44);
+  cloud(cx+sx*.44*cs,center+sy*(.44*sn*st-.25*ct),radius*.46,3,.19);
+  for(const p of clouds){
+   const depth=p.z*cs+p.x*sn;
+   cloud(cx+sx*(p.x*cs-p.z*sn),center+sy*(depth*st-p.h*ct),p.r*radius*.5,p.tint,p.alpha)
+  }
+  const count=Math.min(stars.length,Math.max(3800,canvasW*canvasH/135));
+  g.fillStyle='#c6ddff';
+  for(let i=0;i<count;i++){
+   const p=stars[i],depth=p.z*cs+p.x*sn;
+   const distance=1/(1-(depth*ct+p.h*st)*.085);
+   const u=cx+sx*(p.x*cs-p.z*sn)*distance,v=center+sy*(depth*st-p.h*ct)*distance;
+   if(u< -2||v< -2||u>canvasW||v>canvasH)continue;
+   const s=p.size*distance;
+   g.globalAlpha=p.alpha*distance;
+   g.fillRect(u,v,s,s)
+  }
+  g.globalAlpha=1
+ }
+}
+
+export function star(g,x,y,size,color,hub=false){
+ if(size<2&&!hub){
+  g.fillStyle=color;
+ }else{
+  haze(g,x,y,size*4.8,color,hub?.28:.17);
+  const light=g.createRadialGradient(x,y,0,x,y,size);
+  light.addColorStop(0,hub?'#fffbf2':'#dcecff');
+  light.addColorStop(.56,color);
+  light.addColorStop(1,rgba(color,.48));
+  g.fillStyle=light
+ }
+ g.beginPath();g.arc(x,y,size,0,Math.PI*2);g.fill()
+}
 
 export function mountStars(container,root,graph,questions,stories={},appendSources,studentFactory){
  const lifecycle=new AbortController(),{signal}=lifecycle;
@@ -67,15 +171,12 @@ export function mountStars(container,root,graph,questions,stories={},appendSourc
  /* Coordinates lie in a tilted orbital plane. Elevation separates nodes when
     the user turns the map edge-on. The origin is the course, not a prerequisite. */
  const $ = byId;
- const tau = Math.PI*2, clamp=(v,lo,hi)=>Math.min(hi,Math.max(lo,v));
+ const clamp=(v,lo,hi)=>Math.min(hi,Math.max(lo,v));
  const reduced=window.kfMotionAllowed?!window.kfMotionAllowed():matchMedia('(prefers-reduced-motion: reduce)').matches;
  if(document.documentElement.classList.contains('kf-force-motion'))container.classList.add('force-motion');
  const topics=makeTopics(graph.nodes);
  const course={id:'root',title:'七年级数学',color:'#ffd691',xy:[0,0,0]};
  const points=[],dust=[],grains=[];
- function generator(seed){
-  return ()=>{seed=(Math.imul(1664525,seed)+1013904223)>>>0;return seed/4294967296}
- }
  const rand=generator(4321),gauss=()=>rand()+rand()+rand()-1.5;
  for(const t of topics){
   t.nodes=t.slots.map(([id,x,z])=>{
@@ -89,17 +190,7 @@ export function mountStars(container,root,graph,questions,stories={},appendSourc
    });
    return p;
   });
-  // Fine dust is decorative. Only the brighter, linked stars carry content.
-  const mist=generator(1101+Number(t.id.slice(1)));
-  const spread=()=>mist()+mist()+mist()-1.5;
-  for(let i=0;i<1420;i++){
-   const r=Math.pow(mist(),1.45)*.365,a=mist()*tau;
-   const phase=(i%3)*tau/3+r*10.2+spread()*.53;
-   const theta=(i%5===0? a : phase), v=r*Math.cos(theta),u=r*Math.sin(theta)*.71;
-   const x=v*Math.cos(t.angle)-u*Math.sin(t.angle);
-   const z=v*Math.sin(t.angle)+u*Math.cos(t.angle);
-   dust.push({topic:t,xy:[t.xy[0]+x,t.xy[1]+z,t.xy[2]+spread()*(.024+r*.1)],size:.48+Math.pow(mist(),3)*1.17,alpha:(.16+mist()*.55)*Math.min(r*18,1.06-r*1.45),white:mist()>.57});
-  }
+  dust.push(...clusterDust(t,Number(t.id.slice(1))));
  }
  const objects=[course,...topics,...points,...grains];
  const stars=Object.fromEntries(objects.map(p=>[p.id,p]));
@@ -114,96 +205,17 @@ export function mountStars(container,root,graph,questions,stories={},appendSourc
  const ctx=$('sky').getContext('2d'),scene=$('scene');
  const routes=[],routeHint=tag('span','','route-hint');
  routeHint.hidden=true;scene.append(routeHint);
- const rgb=c=>[1,3,5].map(n=>parseInt(c.slice(n,n+2),16)).join(',');
- const rgba=(c,a)=>'rgba('+rgb(c)+','+a+')';
  function scaleCanvas(c){
   c.width=Math.round(canvasW*dpr);c.height=Math.round(canvasH*dpr);
   const g=c.getContext('2d');g.setTransform(dpr,0,0,dpr,0,0);return g
  }
- function haze(g,x,y,r,c,strength,squash=1,angle=0){
-  g.save();g.translate(x,y);g.rotate(angle);g.scale(1,squash);
-  const fade=g.createRadialGradient(0,0,0,0,0,r);
-  for(const [p,k] of [[0,1],[.2,.66],[.47,.27],[.76,.07],[1,0]])fade.addColorStop(p,rgba(c,strength*k));
-  g.fillStyle=fade;g.fillRect(-r,-r,2*r,2*r);g.restore()
- }
- // A fixed set of world coordinates, independent of viewport size. The distant
- // volume follows the same orbit as the graph but moves less under pan and zoom.
- const cosmos=(()=>{
-  const random=generator(182),stars=[],clouds=[];
-  const noise=()=>random()+random()+random()-1.5;
-  while(stars.length<18500){
-   const x=random()*4-2,z=random()*4-2,h=random()*4-2;
-   if(x*x+z*z+h*h>4)continue;
-   stars.push({x,z,h,size:.43+random()**5*1.15,alpha:.14+random()*.42})
-  }
-  for(let i=0;i<335;i++){
-   const x=random()*3.3-1.65;
-   clouds.push({x,z:-.48*x+noise()*.56,h:noise()*.16,r:.06+random()*.29,
-    alpha:.012+random()*.048,tint:random()<.36?0:1})
-  }
-  const sprites=['#020421','#547ad0','#1c3670','#342863'].map(color=>{
-   const c=tag('canvas');c.width=c.height=128;
-   haze(c.getContext('2d'),64,64,64,color,1);return c
-  });
-  return {stars,clouds,sprites}
- })();
- const backdrop=$('space').getContext('2d');
- let lastSky='';
- function background(){
-  const {az,tilt,x,y,k}=view;
-  const key=[az,tilt,x,y,k,W,H,canvasW,canvasH,dpr].join('/');
-  if(lastSky===key)return;
-  lastSky=key;
-  const g=backdrop,cs=Math.cos(az),sn=Math.sin(az),st=Math.sin(tilt),ct=Math.cos(tilt);
-  const scale=1+.115*Math.log(k);
-  const sx=canvasW*.51*scale,sy=canvasH*.67*scale;
-  const cx=canvasW/2+((W-canvasW)/2-rx*x*k)*.085;
-  const center=canvasH/2+((H-canvasH)/2-ry*y*k)*.085;
-  const {stars,clouds,sprites}=cosmos;
-  g.fillStyle='#030716';g.fillRect(0,0,canvasW,canvasH);
-  function cloud(u,v,r,color,opacity){
-   g.globalAlpha=opacity;
-   g.drawImage(sprites[color],u-r,v-r*.8,r*2,r*1.6)
-  }
-  const radius=Math.max(canvasW,canvasH)*scale;
-  cloud(cx,center,radius*.76,2,.44);
-  cloud(cx+sx*.44*cs,center+sy*(.44*sn*st-.25*ct),radius*.46,3,.19);
-  for(const p of clouds){
-   const depth=p.z*cs+p.x*sn;
-   cloud(cx+sx*(p.x*cs-p.z*sn),center+sy*(depth*st-p.h*ct),p.r*radius*.5,p.tint,p.alpha)
-  }
-  const count=Math.min(stars.length,Math.max(3800,canvasW*canvasH/135));
-  g.fillStyle='#c6ddff';
-  for(let i=0;i<count;i++){
-   const p=stars[i],depth=p.z*cs+p.x*sn;
-   const distance=1/(1-(depth*ct+p.h*st)*.085);
-   const u=cx+sx*(p.x*cs-p.z*sn)*distance,v=center+sy*(depth*st-p.h*ct)*distance;
-   if(u< -2||v< -2||u>canvasW||v>canvasH)continue;
-   const s=p.size*distance;
-   g.globalAlpha=p.alpha*distance;
-   g.fillRect(u,v,s,s)
-  }
-  g.globalAlpha=1
- }
+ const background=createBackdrop($('space'));
  function projector(camera=view){
   const project=projection(camera);
   return xy=>{
    const p=project(xy);
    return {x:W/2+rx*camera.k*p.x,y:cy+ry*camera.k*p.y,d:p.d}
   };
- }
- function star(g,x,y,size,color,hub=false){
-  if(size<2&&!hub){
-   g.fillStyle=color;
-  }else{
-   haze(g,x,y,size*4.8,color,hub?.28:.17);
-   const light=g.createRadialGradient(x,y,0,x,y,size);
-   light.addColorStop(0,hub?'#fffbf2':'#dcecff');
-   light.addColorStop(.56,color);
-   light.addColorStop(1,rgba(color,.48));
-   g.fillStyle=light
-  }
-  g.beginPath();g.arc(x,y,size,0,tau);g.fill()
  }
  function ring(x,y,r,c,alpha,ratio=1,tilt=0,width=1){
   ctx.beginPath();ctx.ellipse(x,y,r,r*ratio,tilt,0,tau);
@@ -551,7 +563,7 @@ export function mountStars(container,root,graph,questions,stories={},appendSourc
  }
  function render(){
   routes.length=0;routeHint.hidden=true;
-  background();
+  background(view,{W,H,rx,ry,canvasW,canvasH,dpr});
   visible.clear();glints.length=0;moving.length=0;
   ctx.clearRect(0,0,canvasW,canvasH);
   if(mode==='sky')drawNetwork();
@@ -572,11 +584,7 @@ export function mountStars(container,root,graph,questions,stories={},appendSourc
    if(flight.start===null)flight.start=now;
    const t=clamp((now-flight.start)/duration,0,1),s=t*t*(3-2*t);
    flight.progress=s;
-   // Interpolate projected distances so the clicked star travels to the center
-   // directly, even during a large change of magnification.
-   const base=from.k*(1-s)+to.k*s,a=from.k*(1-s)/base,b=1-a;
-   view={x:from.x*a+to.x*b,y:from.y*a+to.y*b,k:base,
-    az:from.az+(to.az-from.az)*s,tilt:from.tilt+(to.tilt-from.tilt)*s};
+   view=flightView(from,to,s);
    if(t===1){view=to;flight=null}
    render()
   }else if(spin&&dt>24){
@@ -654,7 +662,7 @@ export function mountStars(container,root,graph,questions,stories={},appendSourc
    canvasW=width;canvasH=height;dpr=density;
    rx=Math.min(.517*width,.99*height);ry=Math.min((height-(height<460?70:108))*.55,.72*width);
    if(height>width){rx=width*.525;ry=(height-120)*.486}
-   scaleCanvas($('space'));scaleCanvas($('sky'));scaleCanvas(sparks);lastSky=''
+   scaleCanvas($('space'));scaleCanvas($('sky'));scaleCanvas(sparks)
   }else if(animate&&rx&&ry){
    // The visible center shifts when the reader opens. Cancel this shift
    // on the first frame, then let the camera bring the selected star across.
@@ -691,9 +699,7 @@ export function mountStars(container,root,graph,questions,stories={},appendSourc
  function zoom(mult,anchor={x:W/2,y:cy},destination=anchor){
   halt();
   const k=clamp(view.k*mult,minZoom(),maxZoom());
-  view.x+=((anchor.x-W/2)/view.k-(destination.x-W/2)/k)/rx;
-  view.y+=((anchor.y-cy)/view.k-(destination.y-cy)/k)/ry;
-  view.k=k;hover=null;render()
+  view=zoomCamera(view,k,anchor,destination,W/2,cy,rx,ry);hover=null;render()
  }
  const pointers=new Map();
  let press=null;
@@ -765,7 +771,7 @@ export function mountStars(container,root,graph,questions,stories={},appendSourc
   else if(!pointers.size)highlight(null)
  };
  scene.addEventListener('wheel',e=>{
-  e.preventDefault();zoom(Math.exp(-clamp(e.deltaY*(e.deltaMode?16:1),-220,220)*.00155),local(e))
+  e.preventDefault();zoom(wheelFactor(e),local(e))
  },{passive:false});
  scene.onkeydown=e=>{
   const data={ArrowLeft:[-1,0],ArrowRight:[1,0],ArrowUp:[0,-1],ArrowDown:[0,1]}[e.key];

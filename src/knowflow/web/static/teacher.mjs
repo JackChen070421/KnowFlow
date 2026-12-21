@@ -12,7 +12,6 @@ template.innerHTML=starTemplate;
 const defs=template.content.querySelector('.defs');
 defs.style.cssText='position:absolute;width:0;height:0';
 document.body.prepend(defs);
-$('brand').prepend(template.content.querySelector('#brand svg'));
 document.querySelectorAll('[data-icon]').forEach(el=>el.insertAdjacentHTML('afterbegin',`<svg class="ic" aria-hidden="true"><use href="#i-${el.dataset.icon}"></use></svg>`));
 $('animate').checked=!matchMedia('(prefers-reduced-motion:reduce)').matches;
 
@@ -144,7 +143,7 @@ function syncMap(){
   sky.locate(focus);
   return
  }
- if(networkClass!==classroom()){network.set(scope());networkClass=classroom()}
+ if(networkClass!==classroom()){network.set(scope(),roster);networkClass=classroom()}
  network.mark(marked||null);
  if(s)network.focus(s.id);
  else if(marked||kind==='picker')network.overview();

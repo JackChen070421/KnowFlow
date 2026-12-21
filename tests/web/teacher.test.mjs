@@ -1,6 +1,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {layout} from '../../src/knowflow/web/static/teacher-network.mjs';
+import {className,layout,reframe,overviewScale} from '../../src/knowflow/web/static/teacher-network.mjs';
+import {projectPoint,zoomCamera,wheelFactor,flightView,restTilt} from '../../src/knowflow/web/static/star-geometry.mjs';
 import {chain,concept,pct,summarize,matchingIds,readings,addBranch,comparisonGroups,comparisonPair} from '../../src/knowflow/web/static/teacher-evidence.mjs';
 
 test('Every student has one stable position independent of score and missing evidence',()=>{
@@ -12,6 +13,65 @@ test('Every student has one stable position independent of score and missing evi
  assert.ok(a.every(n=>Math.abs(n.x)<480&&Math.abs(n.y)<310));
  assert.equal(pct(null),'—');
  assert.equal(pct(0),'0%');
+});
+
+const near=(a,b)=>assert.ok(Math.abs(a-b)<1e-9,`${a} != ${b}`);
+const camera={x:.23,y:-.17,k:1.4,az:.4,tilt:restTilt};
+
+test('Rotating a two-class overview keeps both clusters inside the available frame',()=>{
+ const students=Array.from({length:40},(_,i)=>({id:'X'+i,classroom:i<20?'a':'b'}));
+ for(const [w,h] of [[464,646],[914,548],[350,206]]){
+  const scale=Math.min(w,h);
+  const nodes=layout(students,w,h).map(n=>({...n,pos:[n.x/scale,n.y/scale,(n.depth||0)/scale]}));
+  const [a,b]=nodes.filter(n=>!n.id);
+  assert.ok(a.x<b.x&&a.y<b.y);
+  for(const tilt of [.17,restTilt,1.23]){
+   for(let i=0;i<24;i++){
+    const view={az:i*Math.PI/12,tilt,x:0,y:0,k:1};
+    const unit=overviewScale(nodes,view,scale,w,h);
+    for(const n of nodes){
+     const p=projectPoint(view,n.pos);
+     assert.ok(Math.abs(p.x*unit)<=w/2+1e-6&&Math.abs(p.y*unit)<=h/2+1e-6);
+    }
+   }
+  }
+ }
+});
+
+test('Wheel and pinch keep the projected point under the pointer or moving midpoint',()=>{
+ const p=[.18,.32,.03],start=projectPoint(camera,p);
+ const anchor={x:400+start.x*camera.k*490,y:350+start.y*camera.k*320};
+ const factor=wheelFactor({deltaY:-112,deltaMode:0});
+ near(factor,wheelFactor({deltaY:-7,deltaMode:1}));
+ near(factor*wheelFactor({deltaY:112,deltaMode:0}),1);
+ assert.ok(factor>1);
+ for(const dest of [anchor,{x:255,y:174}]){
+  const next=zoomCamera(camera,camera.k*factor,anchor,dest,400,350,490,320);
+  const q=projectPoint(next,p);
+  near(400+q.x*next.k*490,dest.x);
+  near(350+q.y*next.k*320,dest.y);
+ }
+});
+
+test('Class filtering preserves planet identity and position at the start of a flight',()=>{
+ const list=[{id:'a',classroom:'FC01'},{id:'b',classroom:'FC02'}];
+ const planet=rows=>{
+  const n=layout(rows,960,620,['FC01','FC02']).find(n=>n.kind==='class'&&n.cid==='FC02');
+  return {...n,pos:[n.x/620,n.y/620,0]};
+ };
+ const a=planet(list),b=planet(list.slice(1));
+ assert.equal(className(b.cid),'七年级（2）班');
+ assert.equal(a.color,b.color);
+ for(const [before,after] of [[a,b],[b,a]]){
+  const start=reframe(camera,before,after),old=projectPoint(camera,before.pos);
+  const center=projectPoint({...camera,x:0,y:0},after.pos);
+  const end={...camera,x:center.x,y:center.y,k:1.7};
+  for(const s of [0,.25,.5,.75,1]){
+   const view=flightView(start,end,s),p=projectPoint(view,after.pos);
+   near(p.x*view.k,old.x*camera.k*(1-s));
+   near(p.y*view.k,old.y*camera.k*(1-s));
+  }
+ }
 });
 
 test('Evidence navigation separates the original problem from the root and the check',()=>{

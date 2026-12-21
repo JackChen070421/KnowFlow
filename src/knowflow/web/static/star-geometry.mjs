@@ -63,6 +63,26 @@ export function projection(view){
  };
 }
 export function projectPoint(view,xy){return projection(view)(xy)}
+
+export function wheelFactor({deltaY,deltaMode}){
+ const pixels=deltaY*(deltaMode?16:1);
+ return Math.exp(-Math.max(-220,Math.min(220,pixels))*.00155);
+}
+
+// Keep the same world point under the cursor or the moving pinch midpoint.
+export function zoomCamera(view,k,anchor,destination,cx,cy,rx,ry){
+ return {...view,k,
+  x:view.x+((anchor.x-cx)/view.k-(destination.x-cx)/k)/rx,
+  y:view.y+((anchor.y-cy)/view.k-(destination.y-cy)/k)/ry};
+}
+
+// Interpolate projected distances so the target travels straight to the center.
+export function flightView(from,to,s){
+ const k=from.k*(1-s)+to.k*s,a=from.k*(1-s)/k,b=1-a;
+ return {x:from.x*a+to.x*b,y:from.y*a+to.y*b,k,
+  az:from.az+(to.az-from.az)*s,tilt:from.tilt+(to.tilt-from.tilt)*s};
+}
+
 function orbitalCenter(view){
  const {az,tilt,x,y}=view,ct=Math.cos(tilt),v=y*Math.sin(restTilt);
  const depth=v/(Math.sin(tilt)+v*ct*perspective);

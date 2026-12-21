@@ -3,6 +3,7 @@
 <html lang="zh-CN"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>七年级数学 · 知识星图 | KnowFlow</title>
+<link rel="icon" href="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAxMDggMTA4IiBmaWxsPSJub25lIj4KICA8dGl0bGU+S25vd0Zsb3cg5pm65oWn5a2m5Ly0PC90aXRsZT4KICA8c3R5bGU+CiAgICBAbWVkaWEgKG1heC13aWR0aDogNDBweCkgewogICAgICAub3JiaXQgeyBzdHJva2Utd2lkdGg6IDMgfQogICAgICAuc3RhciB7IHN0cm9rZS13aWR0aDogMy40IH0KICAgIH0KICAgIEBtZWRpYSAobWF4LXdpZHRoOiAyNHB4KSB7CiAgICAgIC5vcmJpdCB7IHN0cm9rZS13aWR0aDogNCB9CiAgICAgIC5zdGFyIHsgZmlsbDogd2hpdGU7IHN0cm9rZS13aWR0aDogNSB9CiAgICAgIC5ub2RlcyB7IHN0cm9rZS13aWR0aDogNSB9CiAgICB9CiAgPC9zdHlsZT4KICA8cmVjdCB4PSI1IiB5PSI1IiB3aWR0aD0iOTgiIGhlaWdodD0iOTgiIHJ4PSIxNyIgZmlsbD0iIzJmNTc4YiIvPgogIDxnIHRyYW5zZm9ybT0idHJhbnNsYXRlKC0yLjI1IDEuNzUpIiBzdHJva2U9IndoaXRlIiBzdHJva2UtbGluZWNhcD0icm91bmQiIHN0cm9rZS1saW5lam9pbj0icm91bmQiPgogICAgPHBhdGggY2xhc3M9Im9yYml0IiBzdHJva2Utd2lkdGg9IjIiIGQ9Ik01MiAyNi41YTI1LjUgMjUuNSAwIDAgMSAyMCA1LjUKICAgICAgTTgxIDQ4YTI1LjUgMjUuNSAwIDAgMS05IDIzIE01NiA3N2EyNS41IDI1LjUgMCAwIDEtMTctNiIvPgogICAgPGcgY2xhc3M9Im5vZGVzIiBzdHJva2Utd2lkdGg9IjMiPgogICAgICA8Y2lyY2xlIGN4PSI0NCIgY3k9IjI5IiByPSI0LjUiIGZpbGw9IndoaXRlIiBzdHJva2U9Im5vbmUiLz4KICAgICAgPGNpcmNsZSBjeD0iNjUiIGN5PSI3NS41IiByPSI0LjUiIGZpbGw9IndoaXRlIiBzdHJva2U9Im5vbmUiLz4KICAgICAgPGNpcmNsZSBjeD0iNzkiIGN5PSI0MSIgcj0iNCIvPgogICAgICA8Y2lyY2xlIGN4PSIzMy41IiBjeT0iNjQiIHI9IjQiLz4KICAgIDwvZz4KICAgIDxwYXRoIGNsYXNzPSJzdGFyIiBzdHJva2Utd2lkdGg9IjIuNSIgZD0iTTU3IDM1UTU2IDQzIDUzIDQ4UTQ4IDUwIDQwIDUyCiAgICAgIFE0OCA1MyA1MyA1NVE1NSA2MCA1NiA2OFE1NyA2MCA2MCA1NVE2NSA1MyA3MyA1MQogICAgICBRNjUgNTAgNjAgNDhRNTggNDMgNTcgMzVaIi8+CiAgICA8Y2lyY2xlIGN4PSI1Ni41IiBjeT0iNTEuNSIgcj0iMy42IiBmaWxsPSJ3aGl0ZSIgc3Ryb2tlPSJub25lIi8+CiAgPC9nPgo8L3N2Zz4K" type="image/svg+xml">
 <style>body{margin:0;background:#060b19}#atlas{height:100dvh;border-radius:0}</style>
 </head><body><div id="atlas"></div><script>
 'use strict';
@@ -1198,6 +1199,26 @@ function projection(view){
  };
 }
 function projectPoint(view,xy){return projection(view)(xy)}
+
+function wheelFactor({deltaY,deltaMode}){
+ const pixels=deltaY*(deltaMode?16:1);
+ return Math.exp(-Math.max(-220,Math.min(220,pixels))*.00155);
+}
+
+// Keep the same world point under the cursor or the moving pinch midpoint.
+function zoomCamera(view,k,anchor,destination,cx,cy,rx,ry){
+ return {...view,k,
+  x:view.x+((anchor.x-cx)/view.k-(destination.x-cx)/k)/rx,
+  y:view.y+((anchor.y-cy)/view.k-(destination.y-cy)/k)/ry};
+}
+
+// Interpolate projected distances so the target travels straight to the center.
+function flightView(from,to,s){
+ const k=from.k*(1-s)+to.k*s,a=from.k*(1-s)/k,b=1-a;
+ return {x:from.x*a+to.x*b,y:from.y*a+to.y*b,k,
+  az:from.az+(to.az-from.az)*s,tilt:from.tilt+(to.tilt-from.tilt)*s};
+}
+
 function orbitalCenter(view){
  const {az,tilt,x,y}=view,ct=Math.cos(tilt),v=y*Math.sin(restTilt);
  const depth=v/(Math.sin(tilt)+v*ct*perspective);
@@ -1215,7 +1236,7 @@ function rotateCamera(view,anchor,azimuth,tilt=0){
  return next;
 }
 
-return {makeTopics,logicRanks,maxTopicZoom,questionZoom,restTilt,captionLevel,projection,projectPoint,rotateCamera};
+return {makeTopics,logicRanks,maxTopicZoom,questionZoom,restTilt,captionLevel,projection,projectPoint,wheelFactor,zoomCamera,flightView,rotateCamera};
 })();
 modules['star-template.mjs']=(()=>{
 // Static markup only. Curriculum titles, projections and search results use textContent.
@@ -1248,12 +1269,7 @@ const starTemplate=`<div class="atlas"><div class="shell">
 </defs></svg>
 <header>
  <button id="brand" aria-label="KnowFlow · 返回星图全景">
-  <svg viewBox="0 0 42 42" aria-hidden="true">
-   <defs><linearGradient id="shine" x1="0" y1="1" x2="1" y2="0"><stop stop-color="#57ecfa"/><stop offset="1" stop-color="#9a9cff"/></linearGradient></defs>
-   <path fill="url(#shine)" d="M21 6c1.8 11 4 13 15 15-11 2-13 4-15 15-2-11-4-13-15-15C17 19 19 17 21 6"/>
-   <ellipse cx="21" cy="21" rx="22" ry="9" transform="rotate(-40 21 21)" stroke="url(#shine)" fill="none" stroke-width="1.8"/>
-   <circle cx="33" cy="6" r="2.7" fill="#e5f6ff"/>
-  </svg>KnowFlow
+  <img src="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAxMDggMTA4IiBmaWxsPSJub25lIj4KICA8dGl0bGU+S25vd0Zsb3cg5pm65oWn5a2m5Ly0PC90aXRsZT4KICA8c3R5bGU+CiAgICBAbWVkaWEgKG1heC13aWR0aDogNDBweCkgewogICAgICAub3JiaXQgeyBzdHJva2Utd2lkdGg6IDMgfQogICAgICAuc3RhciB7IHN0cm9rZS13aWR0aDogMy40IH0KICAgIH0KICAgIEBtZWRpYSAobWF4LXdpZHRoOiAyNHB4KSB7CiAgICAgIC5vcmJpdCB7IHN0cm9rZS13aWR0aDogNCB9CiAgICAgIC5zdGFyIHsgZmlsbDogd2hpdGU7IHN0cm9rZS13aWR0aDogNSB9CiAgICAgIC5ub2RlcyB7IHN0cm9rZS13aWR0aDogNSB9CiAgICB9CiAgPC9zdHlsZT4KICA8cmVjdCB4PSI1IiB5PSI1IiB3aWR0aD0iOTgiIGhlaWdodD0iOTgiIHJ4PSIxNyIgZmlsbD0iIzJmNTc4YiIvPgogIDxnIHRyYW5zZm9ybT0idHJhbnNsYXRlKC0yLjI1IDEuNzUpIiBzdHJva2U9IndoaXRlIiBzdHJva2UtbGluZWNhcD0icm91bmQiIHN0cm9rZS1saW5lam9pbj0icm91bmQiPgogICAgPHBhdGggY2xhc3M9Im9yYml0IiBzdHJva2Utd2lkdGg9IjIiIGQ9Ik01MiAyNi41YTI1LjUgMjUuNSAwIDAgMSAyMCA1LjUKICAgICAgTTgxIDQ4YTI1LjUgMjUuNSAwIDAgMS05IDIzIE01NiA3N2EyNS41IDI1LjUgMCAwIDEtMTctNiIvPgogICAgPGcgY2xhc3M9Im5vZGVzIiBzdHJva2Utd2lkdGg9IjMiPgogICAgICA8Y2lyY2xlIGN4PSI0NCIgY3k9IjI5IiByPSI0LjUiIGZpbGw9IndoaXRlIiBzdHJva2U9Im5vbmUiLz4KICAgICAgPGNpcmNsZSBjeD0iNjUiIGN5PSI3NS41IiByPSI0LjUiIGZpbGw9IndoaXRlIiBzdHJva2U9Im5vbmUiLz4KICAgICAgPGNpcmNsZSBjeD0iNzkiIGN5PSI0MSIgcj0iNCIvPgogICAgICA8Y2lyY2xlIGN4PSIzMy41IiBjeT0iNjQiIHI9IjQiLz4KICAgIDwvZz4KICAgIDxwYXRoIGNsYXNzPSJzdGFyIiBzdHJva2Utd2lkdGg9IjIuNSIgZD0iTTU3IDM1UTU2IDQzIDUzIDQ4UTQ4IDUwIDQwIDUyCiAgICAgIFE0OCA1MyA1MyA1NVE1NSA2MCA1NiA2OFE1NyA2MCA2MCA1NVE2NSA1MyA3MyA1MQogICAgICBRNjUgNTAgNjAgNDhRNTggNDMgNTcgMzVaIi8+CiAgICA8Y2lyY2xlIGN4PSI1Ni41IiBjeT0iNTEuNSIgcj0iMy42IiBmaWxsPSJ3aGl0ZSIgc3Ryb2tlPSJub25lIi8+CiAgPC9nPgo8L3N2Zz4K" alt="">KnowFlow
  </button>
  <span class="divider"></span><h1>数学知识星图</h1>
  <div id="finder">
@@ -1465,7 +1481,111 @@ return {createMapLabels,placeQuestionCaption,relationHint,relationGroups,appendR
 modules['star-map.mjs']=(()=>{
 const {storyContent,mountNodeVisual}=modules['course-stories.mjs'];
 const {createMapLabels,placeQuestionCaption,relationTarget,relationHint,relationGroups,appendRelationSummary}=modules['star-labels.mjs'];
-const {makeTopics,logicRanks,captionLevel,maxTopicZoom,questionZoom,restTilt,projection,rotateCamera}=modules['star-geometry.mjs'];
+const {makeTopics,logicRanks,captionLevel,maxTopicZoom,questionZoom,restTilt,projection,rotateCamera,zoomCamera,wheelFactor,flightView}=modules['star-geometry.mjs'];
+
+const tau=Math.PI*2;
+function generator(seed){
+ return ()=>{seed=(Math.imul(1664525,seed)+1013904223)>>>0;return seed/4294967296}
+}
+const rgb=c=>[1,3,5].map(n=>parseInt(c.slice(n,n+2),16)).join(',');
+const rgba=(c,a)=>'rgba('+rgb(c)+','+a+')';
+function haze(g,x,y,r,c,strength,squash=1,angle=0){
+ g.save();g.translate(x,y);g.rotate(angle);g.scale(1,squash);
+ const fade=g.createRadialGradient(0,0,0,0,0,r);
+ for(const [p,k] of [[0,1],[.2,.66],[.47,.27],[.76,.07],[1,0]])fade.addColorStop(p,rgba(c,strength*k));
+ g.fillStyle=fade;g.fillRect(-r,-r,2*r,2*r);g.restore()
+}
+
+function clusterDust(t,seed,scale=1){
+ // Fine dust is decorative. Only the brighter, linked stars carry content.
+ const mist=generator(1101+seed),dust=[];
+ const spread=()=>mist()+mist()+mist()-1.5;
+ for(let i=0;i<1420;i++){
+  const r=Math.pow(mist(),1.45)*.365,a=mist()*tau;
+  const phase=(i%3)*tau/3+r*10.2+spread()*.53;
+  const theta=(i%5===0? a : phase), v=r*Math.cos(theta),u=r*Math.sin(theta)*.71;
+  const x=v*Math.cos(t.angle)-u*Math.sin(t.angle);
+  const z=v*Math.sin(t.angle)+u*Math.cos(t.angle);
+  dust.push({topic:t,xy:[t.xy[0]+x*scale,t.xy[1]+z*scale,t.xy[2]+spread()*(.024+r*.1)*scale],size:.48+Math.pow(mist(),3)*1.17,alpha:(.16+mist()*.55)*Math.min(r*18,1.06-r*1.45),white:mist()>.57});
+ }
+ return dust;
+}
+
+function createBackdrop(canvas){
+ // A fixed set of world coordinates, independent of viewport size. The distant
+ // volume follows the same orbit as the graph but moves less under pan and zoom.
+ const cosmos=(()=>{
+  const random=generator(182),stars=[],clouds=[];
+  const noise=()=>random()+random()+random()-1.5;
+  while(stars.length<18500){
+   const x=random()*4-2,z=random()*4-2,h=random()*4-2;
+   if(x*x+z*z+h*h>4)continue;
+   stars.push({x,z,h,size:.43+random()**5*1.15,alpha:.14+random()*.42})
+  }
+  for(let i=0;i<335;i++){
+   const x=random()*3.3-1.65;
+   clouds.push({x,z:-.48*x+noise()*.56,h:noise()*.16,r:.06+random()*.29,
+    alpha:.012+random()*.048,tint:random()<.36?0:1})
+  }
+  const sprites=['#020421','#547ad0','#1c3670','#342863'].map(color=>{
+   const c=document.createElement('canvas');c.width=c.height=128;
+   haze(c.getContext('2d'),64,64,64,color,1);return c
+  });
+  return {stars,clouds,sprites}
+ })();
+ const backdrop=canvas.getContext('2d');
+ let lastSky='';
+ return function background(view,{W,H,rx,ry,canvasW=W,canvasH=H,dpr}){
+  const {az,tilt,x,y,k}=view;
+  const key=[az,tilt,x,y,k,W,H,canvasW,canvasH,dpr].join('/');
+  if(lastSky===key)return;
+  lastSky=key;
+  const g=backdrop,cs=Math.cos(az),sn=Math.sin(az),st=Math.sin(tilt),ct=Math.cos(tilt);
+  const scale=1+.115*Math.log(k);
+  const sx=canvasW*.51*scale,sy=canvasH*.67*scale;
+  const cx=canvasW/2+((W-canvasW)/2-rx*x*k)*.085;
+  const center=canvasH/2+((H-canvasH)/2-ry*y*k)*.085;
+  const {stars,clouds,sprites}=cosmos;
+  g.fillStyle='#030716';g.fillRect(0,0,canvasW,canvasH);
+  function cloud(u,v,r,color,opacity){
+   g.globalAlpha=opacity;
+   g.drawImage(sprites[color],u-r,v-r*.8,r*2,r*1.6)
+  }
+  const radius=Math.max(canvasW,canvasH)*scale;
+  cloud(cx,center,radius*.76,2,.44);
+  cloud(cx+sx*.44*cs,center+sy*(.44*sn*st-.25*ct),radius*.46,3,.19);
+  for(const p of clouds){
+   const depth=p.z*cs+p.x*sn;
+   cloud(cx+sx*(p.x*cs-p.z*sn),center+sy*(depth*st-p.h*ct),p.r*radius*.5,p.tint,p.alpha)
+  }
+  const count=Math.min(stars.length,Math.max(3800,canvasW*canvasH/135));
+  g.fillStyle='#c6ddff';
+  for(let i=0;i<count;i++){
+   const p=stars[i],depth=p.z*cs+p.x*sn;
+   const distance=1/(1-(depth*ct+p.h*st)*.085);
+   const u=cx+sx*(p.x*cs-p.z*sn)*distance,v=center+sy*(depth*st-p.h*ct)*distance;
+   if(u< -2||v< -2||u>canvasW||v>canvasH)continue;
+   const s=p.size*distance;
+   g.globalAlpha=p.alpha*distance;
+   g.fillRect(u,v,s,s)
+  }
+  g.globalAlpha=1
+ }
+}
+
+function star(g,x,y,size,color,hub=false){
+ if(size<2&&!hub){
+  g.fillStyle=color;
+ }else{
+  haze(g,x,y,size*4.8,color,hub?.28:.17);
+  const light=g.createRadialGradient(x,y,0,x,y,size);
+  light.addColorStop(0,hub?'#fffbf2':'#dcecff');
+  light.addColorStop(.56,color);
+  light.addColorStop(1,rgba(color,.48));
+  g.fillStyle=light
+ }
+ g.beginPath();g.arc(x,y,size,0,Math.PI*2);g.fill()
+}
 
 function mountStars(container,root,graph,questions,stories={},appendSources,studentFactory){
  const lifecycle=new AbortController(),{signal}=lifecycle;
@@ -1532,15 +1652,12 @@ function mountStars(container,root,graph,questions,stories={},appendSources,stud
  /* Coordinates lie in a tilted orbital plane. Elevation separates nodes when
     the user turns the map edge-on. The origin is the course, not a prerequisite. */
  const $ = byId;
- const tau = Math.PI*2, clamp=(v,lo,hi)=>Math.min(hi,Math.max(lo,v));
+ const clamp=(v,lo,hi)=>Math.min(hi,Math.max(lo,v));
  const reduced=window.kfMotionAllowed?!window.kfMotionAllowed():matchMedia('(prefers-reduced-motion: reduce)').matches;
  if(document.documentElement.classList.contains('kf-force-motion'))container.classList.add('force-motion');
  const topics=makeTopics(graph.nodes);
  const course={id:'root',title:'七年级数学',color:'#ffd691',xy:[0,0,0]};
  const points=[],dust=[],grains=[];
- function generator(seed){
-  return ()=>{seed=(Math.imul(1664525,seed)+1013904223)>>>0;return seed/4294967296}
- }
  const rand=generator(4321),gauss=()=>rand()+rand()+rand()-1.5;
  for(const t of topics){
   t.nodes=t.slots.map(([id,x,z])=>{
@@ -1554,17 +1671,7 @@ function mountStars(container,root,graph,questions,stories={},appendSources,stud
    });
    return p;
   });
-  // Fine dust is decorative. Only the brighter, linked stars carry content.
-  const mist=generator(1101+Number(t.id.slice(1)));
-  const spread=()=>mist()+mist()+mist()-1.5;
-  for(let i=0;i<1420;i++){
-   const r=Math.pow(mist(),1.45)*.365,a=mist()*tau;
-   const phase=(i%3)*tau/3+r*10.2+spread()*.53;
-   const theta=(i%5===0? a : phase), v=r*Math.cos(theta),u=r*Math.sin(theta)*.71;
-   const x=v*Math.cos(t.angle)-u*Math.sin(t.angle);
-   const z=v*Math.sin(t.angle)+u*Math.cos(t.angle);
-   dust.push({topic:t,xy:[t.xy[0]+x,t.xy[1]+z,t.xy[2]+spread()*(.024+r*.1)],size:.48+Math.pow(mist(),3)*1.17,alpha:(.16+mist()*.55)*Math.min(r*18,1.06-r*1.45),white:mist()>.57});
-  }
+  dust.push(...clusterDust(t,Number(t.id.slice(1))));
  }
  const objects=[course,...topics,...points,...grains];
  const stars=Object.fromEntries(objects.map(p=>[p.id,p]));
@@ -1579,96 +1686,17 @@ function mountStars(container,root,graph,questions,stories={},appendSources,stud
  const ctx=$('sky').getContext('2d'),scene=$('scene');
  const routes=[],routeHint=tag('span','','route-hint');
  routeHint.hidden=true;scene.append(routeHint);
- const rgb=c=>[1,3,5].map(n=>parseInt(c.slice(n,n+2),16)).join(',');
- const rgba=(c,a)=>'rgba('+rgb(c)+','+a+')';
  function scaleCanvas(c){
   c.width=Math.round(canvasW*dpr);c.height=Math.round(canvasH*dpr);
   const g=c.getContext('2d');g.setTransform(dpr,0,0,dpr,0,0);return g
  }
- function haze(g,x,y,r,c,strength,squash=1,angle=0){
-  g.save();g.translate(x,y);g.rotate(angle);g.scale(1,squash);
-  const fade=g.createRadialGradient(0,0,0,0,0,r);
-  for(const [p,k] of [[0,1],[.2,.66],[.47,.27],[.76,.07],[1,0]])fade.addColorStop(p,rgba(c,strength*k));
-  g.fillStyle=fade;g.fillRect(-r,-r,2*r,2*r);g.restore()
- }
- // A fixed set of world coordinates, independent of viewport size. The distant
- // volume follows the same orbit as the graph but moves less under pan and zoom.
- const cosmos=(()=>{
-  const random=generator(182),stars=[],clouds=[];
-  const noise=()=>random()+random()+random()-1.5;
-  while(stars.length<18500){
-   const x=random()*4-2,z=random()*4-2,h=random()*4-2;
-   if(x*x+z*z+h*h>4)continue;
-   stars.push({x,z,h,size:.43+random()**5*1.15,alpha:.14+random()*.42})
-  }
-  for(let i=0;i<335;i++){
-   const x=random()*3.3-1.65;
-   clouds.push({x,z:-.48*x+noise()*.56,h:noise()*.16,r:.06+random()*.29,
-    alpha:.012+random()*.048,tint:random()<.36?0:1})
-  }
-  const sprites=['#020421','#547ad0','#1c3670','#342863'].map(color=>{
-   const c=tag('canvas');c.width=c.height=128;
-   haze(c.getContext('2d'),64,64,64,color,1);return c
-  });
-  return {stars,clouds,sprites}
- })();
- const backdrop=$('space').getContext('2d');
- let lastSky='';
- function background(){
-  const {az,tilt,x,y,k}=view;
-  const key=[az,tilt,x,y,k,W,H,canvasW,canvasH,dpr].join('/');
-  if(lastSky===key)return;
-  lastSky=key;
-  const g=backdrop,cs=Math.cos(az),sn=Math.sin(az),st=Math.sin(tilt),ct=Math.cos(tilt);
-  const scale=1+.115*Math.log(k);
-  const sx=canvasW*.51*scale,sy=canvasH*.67*scale;
-  const cx=canvasW/2+((W-canvasW)/2-rx*x*k)*.085;
-  const center=canvasH/2+((H-canvasH)/2-ry*y*k)*.085;
-  const {stars,clouds,sprites}=cosmos;
-  g.fillStyle='#030716';g.fillRect(0,0,canvasW,canvasH);
-  function cloud(u,v,r,color,opacity){
-   g.globalAlpha=opacity;
-   g.drawImage(sprites[color],u-r,v-r*.8,r*2,r*1.6)
-  }
-  const radius=Math.max(canvasW,canvasH)*scale;
-  cloud(cx,center,radius*.76,2,.44);
-  cloud(cx+sx*.44*cs,center+sy*(.44*sn*st-.25*ct),radius*.46,3,.19);
-  for(const p of clouds){
-   const depth=p.z*cs+p.x*sn;
-   cloud(cx+sx*(p.x*cs-p.z*sn),center+sy*(depth*st-p.h*ct),p.r*radius*.5,p.tint,p.alpha)
-  }
-  const count=Math.min(stars.length,Math.max(3800,canvasW*canvasH/135));
-  g.fillStyle='#c6ddff';
-  for(let i=0;i<count;i++){
-   const p=stars[i],depth=p.z*cs+p.x*sn;
-   const distance=1/(1-(depth*ct+p.h*st)*.085);
-   const u=cx+sx*(p.x*cs-p.z*sn)*distance,v=center+sy*(depth*st-p.h*ct)*distance;
-   if(u< -2||v< -2||u>canvasW||v>canvasH)continue;
-   const s=p.size*distance;
-   g.globalAlpha=p.alpha*distance;
-   g.fillRect(u,v,s,s)
-  }
-  g.globalAlpha=1
- }
+ const background=createBackdrop($('space'));
  function projector(camera=view){
   const project=projection(camera);
   return xy=>{
    const p=project(xy);
    return {x:W/2+rx*camera.k*p.x,y:cy+ry*camera.k*p.y,d:p.d}
   };
- }
- function star(g,x,y,size,color,hub=false){
-  if(size<2&&!hub){
-   g.fillStyle=color;
-  }else{
-   haze(g,x,y,size*4.8,color,hub?.28:.17);
-   const light=g.createRadialGradient(x,y,0,x,y,size);
-   light.addColorStop(0,hub?'#fffbf2':'#dcecff');
-   light.addColorStop(.56,color);
-   light.addColorStop(1,rgba(color,.48));
-   g.fillStyle=light
-  }
-  g.beginPath();g.arc(x,y,size,0,tau);g.fill()
  }
  function ring(x,y,r,c,alpha,ratio=1,tilt=0,width=1){
   ctx.beginPath();ctx.ellipse(x,y,r,r*ratio,tilt,0,tau);
@@ -2016,7 +2044,7 @@ function mountStars(container,root,graph,questions,stories={},appendSources,stud
  }
  function render(){
   routes.length=0;routeHint.hidden=true;
-  background();
+  background(view,{W,H,rx,ry,canvasW,canvasH,dpr});
   visible.clear();glints.length=0;moving.length=0;
   ctx.clearRect(0,0,canvasW,canvasH);
   if(mode==='sky')drawNetwork();
@@ -2037,11 +2065,7 @@ function mountStars(container,root,graph,questions,stories={},appendSources,stud
    if(flight.start===null)flight.start=now;
    const t=clamp((now-flight.start)/duration,0,1),s=t*t*(3-2*t);
    flight.progress=s;
-   // Interpolate projected distances so the clicked star travels to the center
-   // directly, even during a large change of magnification.
-   const base=from.k*(1-s)+to.k*s,a=from.k*(1-s)/base,b=1-a;
-   view={x:from.x*a+to.x*b,y:from.y*a+to.y*b,k:base,
-    az:from.az+(to.az-from.az)*s,tilt:from.tilt+(to.tilt-from.tilt)*s};
+   view=flightView(from,to,s);
    if(t===1){view=to;flight=null}
    render()
   }else if(spin&&dt>24){
@@ -2119,7 +2143,7 @@ function mountStars(container,root,graph,questions,stories={},appendSources,stud
    canvasW=width;canvasH=height;dpr=density;
    rx=Math.min(.517*width,.99*height);ry=Math.min((height-(height<460?70:108))*.55,.72*width);
    if(height>width){rx=width*.525;ry=(height-120)*.486}
-   scaleCanvas($('space'));scaleCanvas($('sky'));scaleCanvas(sparks);lastSky=''
+   scaleCanvas($('space'));scaleCanvas($('sky'));scaleCanvas(sparks)
   }else if(animate&&rx&&ry){
    // The visible center shifts when the reader opens. Cancel this shift
    // on the first frame, then let the camera bring the selected star across.
@@ -2156,9 +2180,7 @@ function mountStars(container,root,graph,questions,stories={},appendSources,stud
  function zoom(mult,anchor={x:W/2,y:cy},destination=anchor){
   halt();
   const k=clamp(view.k*mult,minZoom(),maxZoom());
-  view.x+=((anchor.x-W/2)/view.k-(destination.x-W/2)/k)/rx;
-  view.y+=((anchor.y-cy)/view.k-(destination.y-cy)/k)/ry;
-  view.k=k;hover=null;render()
+  view=zoomCamera(view,k,anchor,destination,W/2,cy,rx,ry);hover=null;render()
  }
  const pointers=new Map();
  let press=null;
@@ -2230,7 +2252,7 @@ function mountStars(container,root,graph,questions,stories={},appendSources,stud
   else if(!pointers.size)highlight(null)
  };
  scene.addEventListener('wheel',e=>{
-  e.preventDefault();zoom(Math.exp(-clamp(e.deltaY*(e.deltaMode?16:1),-220,220)*.00155),local(e))
+  e.preventDefault();zoom(wheelFactor(e),local(e))
  },{passive:false});
  scene.onkeydown=e=>{
   const data={ArrowLeft:[-1,0],ArrowRight:[1,0],ArrowUp:[0,-1],ArrowDown:[0,1]}[e.key];
@@ -2568,7 +2590,7 @@ function mountStars(container,root,graph,questions,stories={},appendSources,stud
  };
 }
 
-return {mountStars};
+return {rgba,haze,clusterDust,createBackdrop,star,mountStars};
 })();
 modules['knowledge-map.js']=(()=>{
 const {states:statusStyles,statusFill,statusSwatch,statusGroup}=modules['charts.js'];
@@ -2710,5 +2732,5 @@ return {mountMap};
 })();
 const course=modules['star-curriculum.mjs'].finalsCourse();
 course.materials=[...new Set(course.curriculum_graph.nodes.map(n=>n.textbook))].map(id=>({material_id:id,document_url:'./教材/'+id+'_相关资料切片.pdf'}));
-modules['knowledge-map.js'].mountMap(document.getElementById('atlas'),course,null,null,null,":host{position:relative;display:block;min-width:0;height:100%;background:#060b19;border-radius:14px;overflow:hidden}\n:host(:fullscreen){border-radius:0}\n.atlas{position:absolute;inset:0;container:atlas / size}\n.shell{color-scheme:dark;--line:rgba(173,200,255,.15);--ink:#eff5ff;--soft:#a0b1cc;--ice:#8bcaff;--header:68px;--gutter:clamp(18px,2.3vw,40px);--surface:#101d31}\n*{box-sizing:border-box}\n[hidden]{display:none!important}\n.shell{margin:0;background:#040817;color:var(--ink);font:14px/1.65 \"Segoe UI\",\"PingFang SC\",\"Microsoft YaHei\",sans-serif;height:100%;overflow:hidden}\nbutton,input,select{font:inherit;color:inherit;outline:none}\nbutton,a{touch-action:manipulation;-webkit-tap-highlight-color:transparent}\nbutton{background:none;cursor:pointer;padding:0;border:0;display:inline-flex;gap:7px;align-items:center;justify-content:center;border-radius:8px;transition:color .18s,background-color .18s,border-color .18s}\nbutton:disabled{opacity:.35;cursor:default}\nbutton:hover:enabled{color:white;background-color:#a7c5ff16}\nbutton:focus-visible,a:focus-visible,summary:focus-visible,select:focus-visible{outline:2px solid #89ccff;outline-offset:1px}\na{color:var(--ice);text-decoration:none}\na:hover{color:white}\n.defs{position:absolute;width:0;height:0}\n.ic{width:18px;height:18px;display:block;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round;flex:none}\n.icon{width:34px;height:34px;flex-shrink:0}\n.divider{width:1px;height:18px;background:#b4caff33;margin:0 8px;display:inline-block}\nh1,h2,h3,p{margin:0}\nh1{font-size:16px;font-weight:550;letter-spacing:.06em;color:#d9e4f7}\nh2{font-size:21px;line-height:1.5}\nh3{font-size:16px}\nheader,nav,#finder label,.toolbar,.modes,#utilities,.hud,#zoom,#legend,.top,.line,.row,#tabs,.visual-controls,.walk footer{display:flex;align-items:center}\nheader{height:var(--header);padding:0 var(--gutter);gap:10px;position:relative;z-index:5;background:#070d1c;border-bottom:1px solid #809fd122;white-space:nowrap}\n#brand{font:650 22px/1.2 \"Segoe UI\",sans-serif;letter-spacing:-.7px;gap:9px}\n#brand:hover{background:none}\n#brand svg{width:36px;height:36px}\nnav{margin-left:auto;color:#c8d4e8;gap:6px}\nnav button{height:36px;padding:0 10px}\nnav .ic{width:19px;height:19px}\n#finder{position:absolute;left:50%;transform:translateX(-50%);width:min(29cqw,440px)}\n#finder label{background:#eef5ff0a;border:1px solid var(--line);border-radius:22px;padding:0 12px 0 15px;height:37px;gap:10px;color:#8293b0}\n#finder label:focus-within{border-color:#80bfff88;box-shadow:0 0 0 3px #88bcff0e}\n#query{width:100%;background:none;border:none;min-width:0;color:var(--ink);font-size:13px;padding:0}\n#query::placeholder,input::placeholder{color:#8d9db9}\nkbd{font:13px/18px Consolas,monospace;color:#a5b5cf;border:1px solid #becfff33;padding:0 5px;border-radius:5px;background:#aec5ff08}\n.glass{background:rgba(13,22,42,.82);border:1px solid var(--line);border-radius:12px;box-shadow:0 5px 18px #01051029;backdrop-filter:blur(20px);color:#c2d1ea}\n#matches{position:absolute;top:calc(100% + 10px);width:max(100%,394px);left:50%;transform:translateX(-50%);max-height:min(64vh,520px);overflow:auto;padding:8px;box-shadow:0 12px 55px #0008;background:#0d162bf7}\n#matches button{display:flex;justify-content:flex-start;width:100%;padding:9px 10px;text-align:left;line-height:1.5;gap:12px}\n#matches button b{min-width:54px;flex:none;font-size:12px;color:var(--c,var(--ice));font-weight:500}\n#matches button span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}\n#matches small{display:block;padding:8px 10px;white-space:normal}\n#matches button:focus{background-color:#94baff22}\nmain{height:calc(100% - var(--header));display:flex;position:relative;overflow:clip}\n#map{flex:1;min-width:0;position:relative;isolation:isolate;container-type:inline-size}\n#space,#scene,#sky,#labels{position:absolute;inset:0;width:100%;height:100%}\n/* Keep the drawing surface stable while the reader slides over its edge. */\n#space,#scene{width:var(--scene-width,100%);height:var(--scene-height,100%)}\n#scene{touch-action:none;cursor:grab;outline:none;user-select:none}\n#scene.dragging,#scene.dragging *{cursor:grabbing}\n#scene:focus-visible{box-shadow:inset 0 0 0 1px #74baff80}\n.route-hint{position:absolute;z-index:2;transform:translateX(-50%);pointer-events:none;max-width:224px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding:4px 10px;border-radius:8px;border:1px solid #92bcff50;background:#0b152bf5;color:#e2efff;box-shadow:0 3px 15px #0004;font-size:13px;line-height:20px}\n#labels{pointer-events:none}\n#labels button{pointer-events:auto;position:absolute;left:0;top:0;white-space:nowrap;line-height:1.2;will-change:transform}\n#labels .sun{font-size:clamp(17px,1.6vw,22px);font-weight:600;letter-spacing:.08em;color:#fff3d6;text-shadow:0 1px 5px #040818,0 0 18px #ffd69150}\n#labels .point,#labels .grain{padding:0 4px;color:#deebff;font-weight:450;text-shadow:0 1px 4px #000,0 0 6px #030819,0 0 12px #030819,0 0 18px #040919}\n#labels .point{font-size:clamp(13px,1.05vw,16px)}\n#labels .grain{font-size:12px;line-height:1.55;color:var(--c)}\n#labels .expanded{font-size:clamp(15px,1.2vw,18px);font-weight:500}\n#labels .constellation{font-size:12px;letter-spacing:.045em;color:color-mix(in srgb,var(--c) 80%,#91a2c0);text-shadow:0 1px 6px #020612,0 0 9px #020612}\n#labels .hub{padding:7px 13px;gap:8px;border:1px solid color-mix(in srgb,var(--c) 45%,transparent);color:#f6f9ff;background:linear-gradient(110deg,color-mix(in srgb,var(--c) 14%,#060d1eed),#080f22e8);box-shadow:0 0 18px color-mix(in srgb,var(--c) 13%,transparent),inset 0 0 12px color-mix(in srgb,var(--c) 5%,transparent);font-size:clamp(15px,1.22vw,20px);font-weight:600;letter-spacing:.045em;border-radius:10px}\n#labels .hub b{font:italic 600 1.21em/1.1 Georgia,serif;color:var(--c);text-shadow:0 0 14px var(--c)}\n#labels .bright,#labels .hub:hover{color:white;border-color:var(--c);background-color:#091229;box-shadow:0 0 16px color-mix(in srgb,var(--c) 20%,transparent)}\n#labels .point.bright{font-size:15px;padding:6px 10px;border:1px solid var(--c)}\n#labels .logic-node{font-size:13px;white-space:normal;line-height:1.5;padding:5px 7px;min-height:38px;border:1px solid color-mix(in srgb,var(--c) 42%,transparent);background:color-mix(in srgb,var(--c) 9%,#070f22)}\n#labels .logic-node.bright{color:var(--c);border-color:currentColor}\n#labels .logic-node:before,.dot{content:\"\";display:inline-block;width:7px;height:7px;flex:none;border-radius:50%;background:var(--c);box-shadow:0 0 10px var(--c)}\n.toolbar,.hud{position:absolute;left:var(--gutter);right:var(--gutter);justify-content:space-between;pointer-events:none}\n.toolbar{top:20px;align-items:flex-start}\n.toolbar>*,.hud>#zoom{pointer-events:auto}\n.modes{padding:4px;gap:2px}\n.modes button{height:32px;font-size:13px;padding:0 15px;color:#abbad5}\n.modes button[aria-pressed=true]{background:#23375b;color:#c0deff;box-shadow:inset 0 0 0 1px #80bcff38}\n.modes [aria-pressed=true] .ic{color:#8bcaff}\n#utilities{gap:10px;position:relative}\n#utilities>button,#up{height:38px;font-size:13px;padding:0 13px}\n#spin .ic{height:15px;width:15px}\n#spin[aria-pressed=true],#layers[aria-expanded=true]{border-color:#75baff99;color:#9ed2ff}\n#options{position:absolute;top:49px;right:0;padding:8px 15px;width:210px;max-height:calc(100dvh - var(--header) - 140px);overflow:auto;background:#0d162bf5}\n#options label{display:flex;align-items:center;justify-content:space-between;cursor:pointer;padding:8px 0;font-size:13px}\n#options input[type=checkbox]{appearance:none;width:29px;height:17px;background:#394767;border-radius:10px;margin:0;cursor:pointer}\n#options input[type=checkbox]:before{content:\"\";display:block;width:11px;height:11px;border-radius:50%;background:white;margin:3px;transition:transform .2s}\n#options input[type=range]{margin:0;width:105px;accent-color:#97bffd;cursor:pointer}\n.exposure{margin-top:5px;padding:7px 0;border-top:1px solid var(--line);text-align:right}\n#defaultLight{font-size:12px;color:var(--ice);padding:2px 5px}\n#options input:checked{background:#588ce8}\n#options input:checked:before{transform:translateX(12px)}\n#options input:focus-visible{outline:2px solid var(--ice);outline-offset:3px}\n#up{position:absolute;top:74px;left:var(--gutter);max-width:85%;height:32px;border-radius:9px}\n#legend{gap:16px;padding-top:9px;font-size:13px;color:#b6cbef}\n#legend span:nth-child(2){color:#ffac82}\n#legend span:last-child{color:#c7a3ff}\n.hud{bottom:20px;font-size:13px;color:var(--soft);height:40px}\n#counts,#tips,#tips span{display:flex;align-items:center;gap:7px;white-space:nowrap}\n#counts b{font-weight:600;color:#d4e3fa;font-variant-numeric:tabular-nums}\n#counts i{width:3px;height:3px;background:#516586;border-radius:50%;margin:0 4px}\n#tips{position:absolute;left:50%;transform:translateX(-50%);gap:20px;color:#93a5c2;font-size:12px}\n#tips .ic{width:15px;height:15px}\n#zoom{padding:3px}\n#percent{width:51px;height:32px;font-size:13px;font-weight:500;font-variant-numeric:tabular-nums}\n#zoom .divider{margin:0 5px}\n#catalog{position:absolute;inset:80px 0 76px;overflow:auto;padding:0 var(--gutter)}\n#catalog section{margin:0 auto 28px;max-width:1260px}\n#catalog h3{color:var(--c);margin:8px 0 12px;display:flex;align-items:center;gap:10px}\n#catalog button{background:#0c162bb0;border-top:1px solid var(--line);border-radius:0;display:grid;grid-template-columns:1.15fr 2.5fr 1.4fr 24px;gap:24px;padding:16px;width:100%;text-align:left;justify-items:start;font-size:14px}\n#catalog button:hover{background:#172541}\n#catalog button span{color:#becbe2}\n#catalog button b{font-weight:550}\nsmall,.caption{font-size:12px;color:var(--soft)}\n#detail{position:relative;width:min(var(--kf-panel-width,clamp(384px,30%,490px)),calc(100% - 240px));display:flex;flex-direction:column;background:linear-gradient(160deg,color-mix(in srgb,var(--c) 6%,#091225),#080f20 50%);border-left:1px solid var(--line);position:relative;z-index:2;box-shadow:-20px 0 80px #01051566}\n.pad{padding:16px 22px 0;border-bottom:1px solid var(--line)}\n.line{justify-content:space-between;gap:10px}\n#previous{font-size:13px;color:var(--c)}\n#name{font-size:23px;margin:10px 0 14px}\n#tabs{gap:22px}\n#tabs button{padding:6px 0 10px;color:var(--soft);border-radius:0;border-bottom:2px solid transparent}\n#tabs button[aria-pressed=true]{border-color:currentColor;color:var(--c)}\n#lesson{padding:20px 22px 32px;min-height:0;overflow:auto}\n#lesson h3{font-size:15px;margin:18px 0 4px}\n#lesson p{font-size:14px;line-height:1.85;color:#c6d4ea}\n.lesson-links{display:grid;gap:7px;margin:0 0 15px;padding:0 0 14px;border-bottom:1px solid var(--line);font-size:13px}\n.lesson-links>div{--tone:#91caff;display:grid;grid-template-columns:auto minmax(0,1fr);align-items:start;gap:9px}\n.lesson-links .after{--tone:#74dfc7}\n.lesson-links .confused{--tone:#ffb086}\n.lesson-links .related{--tone:#c7a1ff}\n.lesson-links b{font-size:12px;font-weight:550;line-height:23px;padding:0 6px;border-radius:5px;color:var(--tone);background:color-mix(in srgb,var(--tone) 10%,transparent)}\n.lesson-links>div>div{display:flex;flex-wrap:wrap;gap:2px 12px}\n.lesson-links button{padding:0;color:#d4e1f5;line-height:23px;text-align:left;font-size:13px}\n.lesson-links button:hover,.lesson-links button:focus-visible{color:var(--tone);text-decoration:underline;text-underline-offset:3px}\n#lesson .lead{font-size:16px;color:#f6f9ff}\n.walk,.node-visual,.story-lab,.box{margin:14px 0;padding:15px;background:#11203a;border-radius:13px;border:1px solid var(--line)}\n#lesson section h3{margin:0 0 5px}\n#lesson svg:not(.ic){width:100%;display:block}\n#lesson input[type=range]{width:100%;accent-color:var(--c)}\n#lesson .walk{text-align:center;padding:20px 12px 10px}\n.walk strong{display:block;font:600 19px/1.7 \"Cambria Math\",\"Segoe UI\",sans-serif;color:var(--c);margin-bottom:12px}\n.visual-controls,.walk footer{justify-content:space-between;font-size:12px;margin-top:12px;color:#a6bfdc;gap:3px}\n#lesson .row{margin-top:10px}\n#lesson .relation{padding:12px 0;border-bottom:1px solid var(--line)}\n#lesson .relation button:first-child,#lesson .qrow{justify-content:flex-start;text-align:left;gap:9px;color:var(--c)}\n#lesson .qrow{padding:14px 0;border-radius:0;display:block;color:var(--ice);width:100%;border-bottom:1px solid var(--line)}\n#lesson .qrow span{color:var(--soft);font-size:12px;margin-left:12px}\n#lesson .qrow p{margin-top:5px}\n#lesson .source{margin-top:20px;padding-top:14px;border-top:1px solid var(--line)}\n#lesson summary{margin:12px 0 5px}\n#lesson .hint{margin-top:12px}\ndialog{width:min(810px,94vw);border-radius:18px;max-height:87dvh;border:1px solid #a4caff38;padding:0;background:#0b1427;color:var(--ink);box-shadow:0 22px 100px #0008}\ndialog::backdrop{background:#010511ac;backdrop-filter:blur(7px)}\n.top{position:sticky;top:0;background:#101a30f7;z-index:2;border-bottom:1px solid var(--line);padding:13px 22px;gap:12px}\n.top h2{flex:1;font-size:19px}\n#back{color:var(--ice);padding:3px 8px}\n#body{padding:14px 23px 22px}\n#body p{margin:7px 0;white-space:pre-wrap;color:#c9d5ed;line-height:1.8}\n#body .caption{color:var(--soft)}\n.row{flex-wrap:wrap;gap:7px;margin:7px 0}\n.row button,.row a,.box button,.walk button,.visual-controls button{font-size:13px;padding:5px 9px;color:#b7d9ff;background:#a3c9ff0d;border:1px solid #a3c9ff2b;border-radius:8px}\n.row button.accent{background:#274c80;color:white}\n.box small{display:block}\n#body input,#body select{background:#0b1529;border:1px solid #a3c9ff45;padding:9px 10px;border-radius:9px;max-width:100%}\n#body input{flex:1;min-width:150px}\n#body input:focus{border-color:var(--ice)}\nsummary{color:var(--ice);cursor:pointer}\n.step{padding:12px 0;border-top:1px solid var(--line)}\n.step.target{background:#7bbcff14;border-left:2px solid var(--ice);padding-left:12px;scroll-margin:80px}\n.step strong{margin-left:8px}\n.pill{font-size:13px;font-weight:600;line-height:1.8;color:var(--ice)}\n.hint{padding:12px;background:#86bbff10;border-left:2px solid var(--ice);border-radius:0 8px 8px 0}\n*{scrollbar-color:#35435f transparent;scrollbar-width:thin}\n@container (max-width:880px){\n #tips{display:none}\n #labels .hub{font-size:14px;padding:7px 9px;gap:5px}\n #catalog button{grid-template-columns:1fr 2fr 20px;gap:12px}\n #catalog small{display:none}\n}\n@container (max-width:620px){\n .modes button{padding:0 11px}\n #utilities>button{width:38px;padding:0}\n #utilities button span,#legend,#labels .hub b{display:none}\n #counts{font-size:12px;gap:4px}\n #counts i{margin:0 1px}\n #labels .hub{font-size:13px;letter-spacing:0;padding:7px 8px}\n #labels .point{font-size:12px}\n #labels .expanded{font-size:13px}\n #catalog button{display:flex;align-items:start;flex-direction:column;padding:11px;gap:4px}\n #catalog .ic{display:none}\n #catalog small{display:block}\n #zoom .icon{width:30px}\n #percent{width:40px}\n #zoom .divider{margin:0 2px}\n .toolbar{top:12px}\n #up{top:63px}\n .hud{bottom:max(12px,env(safe-area-inset-bottom))}\n}\n@container (max-width:385px){\n .modes .ic,#counts .edges{display:none}\n}\n@container atlas (max-width:990px){\n .shell{--header:60px;--gutter:16px}\n nav button span,header h1,#brand+.divider{display:none}\n nav button{width:32px;padding:0}\n #finder{width:37cqw}\n}\n@container atlas (max-width:785px){\n #detail{position:absolute;bottom:0;width:100%;height:56%;border:1px solid var(--line);border-radius:20px 20px 0 0}\n main:has(#detail:not([hidden])) #map{height:44%}\n main:has(#detail:not([hidden])) .hud,main:has(#detail:not([hidden])) #up,main:has(#detail:not([hidden])) .toolbar{display:none}\n .pad{padding:8px 17px 0}\n #name{margin:1px 0 5px;font-size:19px}\n #lesson{padding:12px 17px 28px}\n #tabs button{padding:4px 0 6px}\n}\n@container atlas (max-width:660px){\n .shell{--header:56px;--gutter:12px}\n #brand{font-size:17px;gap:5px}\n #brand svg{width:29px;height:29px}\n header{gap:4px}\n nav{gap:2px}\n nav .divider,#finder kbd{display:none}\n #finder{position:static;transform:none;margin-left:auto;width:auto}\n #finder label{padding:0;justify-content:center;color:#c8d4e8;width:32px;height:34px;background:none;border:0;position:relative}\n #query{position:absolute;inset:0;opacity:0;cursor:pointer}\n #finder:focus-within{position:absolute;inset:0;width:100%;background:#080f20;z-index:3;padding:9px 12px}\n #finder:focus-within label{width:100%;background:#ffffff0a;border:1px solid var(--line);padding:0 12px}\n #finder:focus-within #query{position:static;opacity:1;cursor:text;font-size:16px}\n #matches{width:95cqw;top:100%}\n nav{margin:0}\n .top,#body{padding:12px}\n .box{padding:12px}\n .top h2{font-size:16px}\n}\n@container atlas (max-height:520px){\n .shell{--header:48px}\n .toolbar{top:6px}\n .hud{bottom:5px}\n #up{top:53px}\n}\n@keyframes reveal-side{from{transform:translateX(100%);opacity:0}to{transform:none;opacity:1}}\n@keyframes reveal-bottom{from{transform:translateY(100%);opacity:0}to{transform:none;opacity:1}}\n@keyframes reveal-name{from{opacity:0}}\n@media(prefers-reduced-motion:no-preference){\n #map[data-view=sky] #labels button{animation:reveal-name .18s ease-out}\n #map[data-view=sky]+#detail:not([hidden]){animation:reveal-side .48s .22s cubic-bezier(.22,.64,.3,1) backwards}\n @container atlas (max-width:785px){\n  #map[data-view=sky]+#detail:not([hidden]){animation-name:reveal-bottom}\n }\n}\n@media(prefers-reduced-motion:reduce){:host(:not(.force-motion)) *{transition:none!important}}\n.chart-fill-mastered{fill:var(--status-fill-mastered,#d78b51)}.chart-fill-sparse-good{fill:var(--status-fill-sparse-good,#edb985)}.chart-fill-sparse-poor{fill:var(--status-fill-sparse-poor,#81b9a5)}.chart-fill-weak{fill:var(--status-fill-weak,#238778)}.chart-fill-mixed{fill:var(--status-fill-mixed,#a28bc7)}.chart-fill-insufficient-evidence{fill:var(--status-fill-insufficient-evidence,#c9d4dc)}.chart-fill-unobserved{fill:var(--status-fill-unobserved,#9fb2c0)}.chart-fill-not-applicable{fill:var(--status-fill-not-applicable,#e9edf0)}\n.chart-swatch-mastered{background:var(--status-fill-mastered,#d78b51)}.chart-swatch-sparse-good{background:var(--status-fill-sparse-good,#edb985)}.chart-swatch-sparse-poor{background:var(--status-fill-sparse-poor,#81b9a5)}.chart-swatch-weak{background:var(--status-fill-weak,#238778)}.chart-swatch-mixed{background:var(--status-fill-mixed,#a28bc7)}.chart-swatch-insufficient-evidence{background:var(--status-fill-insufficient-evidence,#c9d4dc)}.chart-swatch-unobserved{background:var(--status-fill-unobserved,#9fb2c0)}.chart-swatch-not-applicable{background:var(--status-fill-not-applicable,#e9edf0)}\n:host([data-interactive-map]) #brand+:is(.divider),:host([data-interactive-map]) h1{display:none}\n#personal{position:absolute;top:69px;right:var(--gutter);display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:6px 10px;font-size:12px;pointer-events:none}\n#personal span{display:flex;align-items:center;gap:5px}\n#personal i{width:9px;height:9px;border-radius:50%}\n.explorer.compact-legend .personal-legend{max-width:170px;gap:4px 9px;font-size:11px}\n#detail .panel-resizer{z-index:3}\n#tabs{gap:clamp(8px,1.25vw,22px)}\n#tabs button{white-space:nowrap}\n#lesson .row{flex-wrap:wrap}\n#lesson .source a{color:var(--ice)}\n#lesson .source p{margin-block:6px}\n#lesson .story-link{display:block;color:var(--ice);padding:5px 0;text-align:left}\n#lesson .visual-caption{min-height:3.7em}\n#lesson svg [fill=\"#23836d\"],#lesson svg [fill=\"#16836e\"]{fill:#65ebbd}\n#lesson svg [fill=\"#517ead\"]{fill:#8dc3ff}\n#lesson svg [fill=\"#bb783b\"]{fill:#ffc082}\n@container atlas (max-width:785px){#detail .panel-resizer{display:none}}\n@container (max-width:490px){#personal{top:auto;bottom:64px;right:10px}}\n\n/* =====================================================================\n   可拖拽面板把手 —— 「讲解」面板与「学生差异」抽屉共用\n   ---------------------------------------------------------------------\n   两个面板的宽度逻辑在 panel-resize.mjs 里；这里只负责外观：\n   左边缘 8px 的透明抓取条，悬停 / 拖动 / 键盘聚焦时显示薄荷色竖线。\n   本文件同时被主文档与知识地图的 shadow root 引用，所以只用自定义属性\n   取色（--panel-accent 在 theme.css 的调色板里定义，浅色与深色各一支）。\n   ===================================================================== */\n\n.panel-resizer {\n  position: absolute;\n  left: 0;\n  top: 0;\n  bottom: 0;\n  width: 8px;\n  z-index: 6;\n  padding: 0;\n  border: 0;\n  border-radius: 8px;\n  background: transparent;\n  cursor: col-resize;\n  touch-action: none;\n}\n\n.panel-resizer::before {\n  content: \"\";\n  position: absolute;\n  left: 3px;\n  top: 10px;\n  bottom: 10px;\n  width: 2px;\n  border-radius: 2px;\n  background: transparent;\n  transition: background .16s ease, box-shadow .16s ease;\n}\n\n.panel-resizer:hover::before,\n.panel-resizer:focus-visible::before,\n.panel-resizer.is-dragging::before {\n  background: var(--panel-accent, #3fa98d);\n  box-shadow: 0 0 0 3px color-mix(in srgb, var(--panel-accent, #3fa98d) 26%, transparent);\n}\n\n.panel-resizer:focus-visible {\n  outline: 2px solid var(--panel-accent, #3fa98d);\n  outline-offset: -2px;\n}\n\n/* 拖动期间整页禁用文本选择，光标保持 col-resize，避免选中旁边的文字。 */\nhtml.kf-panel-resizing,\nhtml.kf-panel-resizing * {\n  cursor: col-resize !important;\n  user-select: none !important;\n}\n\n@media (prefers-reduced-motion: reduce) {\n  .panel-resizer::before {\n    transition: none;\n  }\n}\n");
+modules['knowledge-map.js'].mountMap(document.getElementById('atlas'),course,null,null,null,":host{position:relative;display:block;min-width:0;height:100%;background:#060b19;border-radius:14px;overflow:hidden}\n:host(:fullscreen){border-radius:0}\n.atlas{position:absolute;inset:0;container:atlas / size}\n.shell{color-scheme:dark;--line:rgba(173,200,255,.15);--ink:#eff5ff;--soft:#a0b1cc;--ice:#8bcaff;--header:68px;--gutter:clamp(18px,2.3vw,40px);--surface:#101d31}\n*{box-sizing:border-box}\n[hidden]{display:none!important}\n.shell{margin:0;background:#040817;color:var(--ink);font:14px/1.65 \"Segoe UI\",\"PingFang SC\",\"Microsoft YaHei\",sans-serif;height:100%;overflow:hidden}\nbutton,input,select{font:inherit;color:inherit;outline:none}\nbutton,a{touch-action:manipulation;-webkit-tap-highlight-color:transparent}\nbutton{background:none;cursor:pointer;padding:0;border:0;display:inline-flex;gap:7px;align-items:center;justify-content:center;border-radius:8px;transition:color .18s,background-color .18s,border-color .18s}\nbutton:disabled{opacity:.35;cursor:default}\nbutton:hover:enabled{color:white;background-color:#a7c5ff16}\nbutton:focus-visible,a:focus-visible,summary:focus-visible,select:focus-visible{outline:2px solid #89ccff;outline-offset:1px}\na{color:var(--ice);text-decoration:none}\na:hover{color:white}\n.defs{position:absolute;width:0;height:0}\n.ic{width:18px;height:18px;display:block;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round;flex:none}\n.icon{width:34px;height:34px;flex-shrink:0}\n.divider{width:1px;height:18px;background:#b4caff33;margin:0 8px;display:inline-block}\nh1,h2,h3,p{margin:0}\nh1{font-size:16px;font-weight:550;letter-spacing:.06em;color:#d9e4f7}\nh2{font-size:21px;line-height:1.5}\nh3{font-size:16px}\nheader,nav,#finder label,.toolbar,.modes,#utilities,.hud,#zoom,#legend,.top,.line,.row,#tabs,.visual-controls,.walk footer{display:flex;align-items:center}\nheader{height:var(--header);padding:0 var(--gutter);gap:10px;position:relative;z-index:5;background:#070d1c;border-bottom:1px solid #809fd122;white-space:nowrap}\n#brand{font:650 22px/1.2 \"Segoe UI\",sans-serif;letter-spacing:-.7px;gap:9px}\n#brand:hover{background:none}\n#brand img{width:36px;height:36px}\nnav{margin-left:auto;color:#c8d4e8;gap:6px}\nnav button{height:36px;padding:0 10px}\nnav .ic{width:19px;height:19px}\n#finder{position:absolute;left:50%;transform:translateX(-50%);width:min(29cqw,440px)}\n#finder label{background:#eef5ff0a;border:1px solid var(--line);border-radius:22px;padding:0 12px 0 15px;height:37px;gap:10px;color:#8293b0}\n#finder label:focus-within{border-color:#80bfff88;box-shadow:0 0 0 3px #88bcff0e}\n#query{width:100%;background:none;border:none;min-width:0;color:var(--ink);font-size:13px;padding:0}\n#query::placeholder,input::placeholder{color:#8d9db9}\nkbd{font:13px/18px Consolas,monospace;color:#a5b5cf;border:1px solid #becfff33;padding:0 5px;border-radius:5px;background:#aec5ff08}\n.glass{background:rgba(13,22,42,.82);border:1px solid var(--line);border-radius:12px;box-shadow:0 5px 18px #01051029;backdrop-filter:blur(20px);color:#c2d1ea}\n#matches{position:absolute;top:calc(100% + 10px);width:max(100%,394px);left:50%;transform:translateX(-50%);max-height:min(64vh,520px);overflow:auto;padding:8px;box-shadow:0 12px 55px #0008;background:#0d162bf7}\n#matches button{display:flex;justify-content:flex-start;width:100%;padding:9px 10px;text-align:left;line-height:1.5;gap:12px}\n#matches button b{min-width:54px;flex:none;font-size:12px;color:var(--c,var(--ice));font-weight:500}\n#matches button span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}\n#matches small{display:block;padding:8px 10px;white-space:normal}\n#matches button:focus{background-color:#94baff22}\nmain{height:calc(100% - var(--header));display:flex;position:relative;overflow:clip}\n#map{flex:1;min-width:0;position:relative;isolation:isolate;container-type:inline-size}\n#space,#scene,#sky,#labels{position:absolute;inset:0;width:100%;height:100%}\n/* Keep the drawing surface stable while the reader slides over its edge. */\n#space,#scene{width:var(--scene-width,100%);height:var(--scene-height,100%)}\n#scene{touch-action:none;cursor:grab;outline:none;user-select:none}\n#scene.dragging,#scene.dragging *{cursor:grabbing}\n#scene:focus-visible{box-shadow:inset 0 0 0 1px #74baff80}\n.route-hint{position:absolute;z-index:2;transform:translateX(-50%);pointer-events:none;max-width:224px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding:4px 10px;border-radius:8px;border:1px solid #92bcff50;background:#0b152bf5;color:#e2efff;box-shadow:0 3px 15px #0004;font-size:13px;line-height:20px}\n#labels{pointer-events:none}\n#labels button{pointer-events:auto;position:absolute;left:0;top:0;white-space:nowrap;line-height:1.2;will-change:transform}\n#labels .sun{font-size:clamp(17px,1.6vw,22px);font-weight:600;letter-spacing:.08em;color:#fff3d6;text-shadow:0 1px 5px #040818,0 0 18px #ffd69150}\n#labels .point,#labels .grain{padding:0 4px;color:#deebff;font-weight:450;text-shadow:0 1px 4px #000,0 0 6px #030819,0 0 12px #030819,0 0 18px #040919}\n#labels .point{font-size:clamp(13px,1.05vw,16px)}\n#labels .grain{font-size:12px;line-height:1.55;color:var(--c)}\n#labels .expanded{font-size:clamp(15px,1.2vw,18px);font-weight:500}\n#labels .constellation{font-size:12px;letter-spacing:.045em;color:color-mix(in srgb,var(--c) 80%,#91a2c0);text-shadow:0 1px 6px #020612,0 0 9px #020612}\n#labels .hub{padding:7px 13px;gap:8px;border:1px solid color-mix(in srgb,var(--c) 45%,transparent);color:#f6f9ff;background:linear-gradient(110deg,color-mix(in srgb,var(--c) 14%,#060d1eed),#080f22e8);box-shadow:0 0 18px color-mix(in srgb,var(--c) 13%,transparent),inset 0 0 12px color-mix(in srgb,var(--c) 5%,transparent);font-size:clamp(15px,1.22vw,20px);font-weight:600;letter-spacing:.045em;border-radius:10px}\n#labels .hub b{font:italic 600 1.21em/1.1 Georgia,serif;color:var(--c);text-shadow:0 0 14px var(--c)}\n#labels .bright,#labels .hub:hover{color:white;border-color:var(--c);background-color:#091229;box-shadow:0 0 16px color-mix(in srgb,var(--c) 20%,transparent)}\n#labels .point.bright{font-size:15px;padding:6px 10px;border:1px solid var(--c)}\n#labels .logic-node{font-size:13px;white-space:normal;line-height:1.5;padding:5px 7px;min-height:38px;border:1px solid color-mix(in srgb,var(--c) 42%,transparent);background:color-mix(in srgb,var(--c) 9%,#070f22)}\n#labels .logic-node.bright{color:var(--c);border-color:currentColor}\n#labels .logic-node:before,.dot{content:\"\";display:inline-block;width:7px;height:7px;flex:none;border-radius:50%;background:var(--c);box-shadow:0 0 10px var(--c)}\n.toolbar,.hud{position:absolute;left:var(--gutter);right:var(--gutter);justify-content:space-between;pointer-events:none}\n.toolbar{top:20px;align-items:flex-start}\n.toolbar>*,.hud>#zoom{pointer-events:auto}\n.modes{padding:4px;gap:2px}\n.modes button{height:32px;font-size:13px;padding:0 15px;color:#abbad5}\n.modes button[aria-pressed=true]{background:#23375b;color:#c0deff;box-shadow:inset 0 0 0 1px #80bcff38}\n.modes [aria-pressed=true] .ic{color:#8bcaff}\n#utilities{gap:10px;position:relative}\n#utilities>button,#up{height:38px;font-size:13px;padding:0 13px}\n#spin .ic{height:15px;width:15px}\n#spin[aria-pressed=true],#layers[aria-expanded=true]{border-color:#75baff99;color:#9ed2ff}\n#options{position:absolute;top:49px;right:0;padding:8px 15px;width:210px;max-height:calc(100dvh - var(--header) - 140px);overflow:auto;background:#0d162bf5}\n#options label{display:flex;align-items:center;justify-content:space-between;cursor:pointer;padding:8px 0;font-size:13px}\n#options input[type=checkbox]{appearance:none;width:29px;height:17px;background:#394767;border-radius:10px;margin:0;cursor:pointer}\n#options input[type=checkbox]:before{content:\"\";display:block;width:11px;height:11px;border-radius:50%;background:white;margin:3px;transition:transform .2s}\n#options input[type=range]{margin:0;width:105px;accent-color:#97bffd;cursor:pointer}\n.exposure{margin-top:5px;padding:7px 0;border-top:1px solid var(--line);text-align:right}\n#defaultLight{font-size:12px;color:var(--ice);padding:2px 5px}\n#options input:checked{background:#588ce8}\n#options input:checked:before{transform:translateX(12px)}\n#options input:focus-visible{outline:2px solid var(--ice);outline-offset:3px}\n#up{position:absolute;top:74px;left:var(--gutter);max-width:85%;height:32px;border-radius:9px}\n#legend{gap:16px;padding-top:9px;font-size:13px;color:#b6cbef}\n#legend span:nth-child(2){color:#ffac82}\n#legend span:last-child{color:#c7a3ff}\n.hud{bottom:20px;font-size:13px;color:var(--soft);height:40px}\n#counts,#tips,#tips span{display:flex;align-items:center;gap:7px;white-space:nowrap}\n#counts b{font-weight:600;color:#d4e3fa;font-variant-numeric:tabular-nums}\n#counts i{width:3px;height:3px;background:#516586;border-radius:50%;margin:0 4px}\n#tips{position:absolute;left:50%;transform:translateX(-50%);gap:20px;color:#93a5c2;font-size:12px}\n#tips .ic{width:15px;height:15px}\n#zoom{padding:3px}\n#percent{width:51px;height:32px;font-size:13px;font-weight:500;font-variant-numeric:tabular-nums}\n#zoom .divider{margin:0 5px}\n#catalog{position:absolute;inset:80px 0 76px;overflow:auto;padding:0 var(--gutter)}\n#catalog section{margin:0 auto 28px;max-width:1260px}\n#catalog h3{color:var(--c);margin:8px 0 12px;display:flex;align-items:center;gap:10px}\n#catalog button{background:#0c162bb0;border-top:1px solid var(--line);border-radius:0;display:grid;grid-template-columns:1.15fr 2.5fr 1.4fr 24px;gap:24px;padding:16px;width:100%;text-align:left;justify-items:start;font-size:14px}\n#catalog button:hover{background:#172541}\n#catalog button span{color:#becbe2}\n#catalog button b{font-weight:550}\nsmall,.caption{font-size:12px;color:var(--soft)}\n#detail{position:relative;width:min(var(--kf-panel-width,clamp(384px,30%,490px)),calc(100% - 240px));display:flex;flex-direction:column;background:linear-gradient(160deg,color-mix(in srgb,var(--c) 6%,#091225),#080f20 50%);border-left:1px solid var(--line);position:relative;z-index:2;box-shadow:-20px 0 80px #01051566}\n.pad{padding:16px 22px 0;border-bottom:1px solid var(--line)}\n.line{justify-content:space-between;gap:10px}\n#previous{font-size:13px;color:var(--c)}\n#name{font-size:23px;margin:10px 0 14px}\n#tabs{gap:22px}\n#tabs button{padding:6px 0 10px;color:var(--soft);border-radius:0;border-bottom:2px solid transparent}\n#tabs button[aria-pressed=true]{border-color:currentColor;color:var(--c)}\n#lesson{padding:20px 22px 32px;min-height:0;overflow:auto}\n#lesson h3{font-size:15px;margin:18px 0 4px}\n#lesson p{font-size:14px;line-height:1.85;color:#c6d4ea}\n.lesson-links{display:grid;gap:7px;margin:0 0 15px;padding:0 0 14px;border-bottom:1px solid var(--line);font-size:13px}\n.lesson-links>div{--tone:#91caff;display:grid;grid-template-columns:auto minmax(0,1fr);align-items:start;gap:9px}\n.lesson-links .after{--tone:#74dfc7}\n.lesson-links .confused{--tone:#ffb086}\n.lesson-links .related{--tone:#c7a1ff}\n.lesson-links b{font-size:12px;font-weight:550;line-height:23px;padding:0 6px;border-radius:5px;color:var(--tone);background:color-mix(in srgb,var(--tone) 10%,transparent)}\n.lesson-links>div>div{display:flex;flex-wrap:wrap;gap:2px 12px}\n.lesson-links button{padding:0;color:#d4e1f5;line-height:23px;text-align:left;font-size:13px}\n.lesson-links button:hover,.lesson-links button:focus-visible{color:var(--tone);text-decoration:underline;text-underline-offset:3px}\n#lesson .lead{font-size:16px;color:#f6f9ff}\n.walk,.node-visual,.story-lab,.box{margin:14px 0;padding:15px;background:#11203a;border-radius:13px;border:1px solid var(--line)}\n#lesson section h3{margin:0 0 5px}\n#lesson svg:not(.ic){width:100%;display:block}\n#lesson input[type=range]{width:100%;accent-color:var(--c)}\n#lesson .walk{text-align:center;padding:20px 12px 10px}\n.walk strong{display:block;font:600 19px/1.7 \"Cambria Math\",\"Segoe UI\",sans-serif;color:var(--c);margin-bottom:12px}\n.visual-controls,.walk footer{justify-content:space-between;font-size:12px;margin-top:12px;color:#a6bfdc;gap:3px}\n#lesson .row{margin-top:10px}\n#lesson .relation{padding:12px 0;border-bottom:1px solid var(--line)}\n#lesson .relation button:first-child,#lesson .qrow{justify-content:flex-start;text-align:left;gap:9px;color:var(--c)}\n#lesson .qrow{padding:14px 0;border-radius:0;display:block;color:var(--ice);width:100%;border-bottom:1px solid var(--line)}\n#lesson .qrow span{color:var(--soft);font-size:12px;margin-left:12px}\n#lesson .qrow p{margin-top:5px}\n#lesson .source{margin-top:20px;padding-top:14px;border-top:1px solid var(--line)}\n#lesson summary{margin:12px 0 5px}\n#lesson .hint{margin-top:12px}\ndialog{width:min(810px,94vw);border-radius:18px;max-height:87dvh;border:1px solid #a4caff38;padding:0;background:#0b1427;color:var(--ink);box-shadow:0 22px 100px #0008}\ndialog::backdrop{background:#010511ac;backdrop-filter:blur(7px)}\n.top{position:sticky;top:0;background:#101a30f7;z-index:2;border-bottom:1px solid var(--line);padding:13px 22px;gap:12px}\n.top h2{flex:1;font-size:19px}\n#back{color:var(--ice);padding:3px 8px}\n#body{padding:14px 23px 22px}\n#body p{margin:7px 0;white-space:pre-wrap;color:#c9d5ed;line-height:1.8}\n#body .caption{color:var(--soft)}\n.row{flex-wrap:wrap;gap:7px;margin:7px 0}\n.row button,.row a,.box button,.walk button,.visual-controls button{font-size:13px;padding:5px 9px;color:#b7d9ff;background:#a3c9ff0d;border:1px solid #a3c9ff2b;border-radius:8px}\n.row button.accent{background:#274c80;color:white}\n.box small{display:block}\n#body input,#body select{background:#0b1529;border:1px solid #a3c9ff45;padding:9px 10px;border-radius:9px;max-width:100%}\n#body input{flex:1;min-width:150px}\n#body input:focus{border-color:var(--ice)}\nsummary{color:var(--ice);cursor:pointer}\n.step{padding:12px 0;border-top:1px solid var(--line)}\n.step.target{background:#7bbcff14;border-left:2px solid var(--ice);padding-left:12px;scroll-margin:80px}\n.step strong{margin-left:8px}\n.pill{font-size:13px;font-weight:600;line-height:1.8;color:var(--ice)}\n.hint{padding:12px;background:#86bbff10;border-left:2px solid var(--ice);border-radius:0 8px 8px 0}\n*{scrollbar-color:#35435f transparent;scrollbar-width:thin}\n@container (max-width:880px){\n #tips{display:none}\n #labels .hub{font-size:14px;padding:7px 9px;gap:5px}\n #catalog button{grid-template-columns:1fr 2fr 20px;gap:12px}\n #catalog small{display:none}\n}\n@container (max-width:620px){\n .modes button{padding:0 11px}\n #utilities>button{width:38px;padding:0}\n #utilities button span,#legend,#labels .hub b{display:none}\n #counts{font-size:12px;gap:4px}\n #counts i{margin:0 1px}\n #labels .hub{font-size:13px;letter-spacing:0;padding:7px 8px}\n #labels .point{font-size:12px}\n #labels .expanded{font-size:13px}\n #catalog button{display:flex;align-items:start;flex-direction:column;padding:11px;gap:4px}\n #catalog .ic{display:none}\n #catalog small{display:block}\n #zoom .icon{width:30px}\n #percent{width:40px}\n #zoom .divider{margin:0 2px}\n .toolbar{top:12px}\n #up{top:63px}\n .hud{bottom:max(12px,env(safe-area-inset-bottom))}\n}\n@container (max-width:385px){\n .modes .ic,#counts .edges{display:none}\n}\n@container atlas (max-width:990px){\n .shell{--header:60px;--gutter:16px}\n nav button span,header h1,#brand+.divider{display:none}\n nav button{width:32px;padding:0}\n #finder{width:37cqw}\n}\n@container atlas (max-width:785px){\n #detail{position:absolute;bottom:0;width:100%;height:56%;border:1px solid var(--line);border-radius:20px 20px 0 0}\n main:has(#detail:not([hidden])) #map{height:44%}\n main:has(#detail:not([hidden])) .hud,main:has(#detail:not([hidden])) #up,main:has(#detail:not([hidden])) .toolbar{display:none}\n .pad{padding:8px 17px 0}\n #name{margin:1px 0 5px;font-size:19px}\n #lesson{padding:12px 17px 28px}\n #tabs button{padding:4px 0 6px}\n}\n@container atlas (max-width:660px){\n .shell{--header:56px;--gutter:12px}\n #brand{font-size:17px;gap:5px}\n #brand img{width:29px;height:29px}\n header{gap:4px}\n nav{gap:2px}\n nav .divider,#finder kbd{display:none}\n #finder{position:static;transform:none;margin-left:auto;width:auto}\n #finder label{padding:0;justify-content:center;color:#c8d4e8;width:32px;height:34px;background:none;border:0;position:relative}\n #query{position:absolute;inset:0;opacity:0;cursor:pointer}\n #finder:focus-within{position:absolute;inset:0;width:100%;background:#080f20;z-index:3;padding:9px 12px}\n #finder:focus-within label{width:100%;background:#ffffff0a;border:1px solid var(--line);padding:0 12px}\n #finder:focus-within #query{position:static;opacity:1;cursor:text;font-size:16px}\n #matches{width:95cqw;top:100%}\n nav{margin:0}\n .top,#body{padding:12px}\n .box{padding:12px}\n .top h2{font-size:16px}\n}\n@container atlas (max-height:520px){\n .shell{--header:48px}\n .toolbar{top:6px}\n .hud{bottom:5px}\n #up{top:53px}\n}\n@keyframes reveal-side{from{transform:translateX(100%);opacity:0}to{transform:none;opacity:1}}\n@keyframes reveal-bottom{from{transform:translateY(100%);opacity:0}to{transform:none;opacity:1}}\n@keyframes reveal-name{from{opacity:0}}\n@media(prefers-reduced-motion:no-preference){\n #map[data-view=sky] #labels button{animation:reveal-name .18s ease-out}\n #map[data-view=sky]+#detail:not([hidden]){animation:reveal-side .48s .22s cubic-bezier(.22,.64,.3,1) backwards}\n @container atlas (max-width:785px){\n  #map[data-view=sky]+#detail:not([hidden]){animation-name:reveal-bottom}\n }\n}\n@media(prefers-reduced-motion:reduce){:host(:not(.force-motion)) *{transition:none!important}}\n.chart-fill-mastered{fill:var(--status-fill-mastered,#d78b51)}.chart-fill-sparse-good{fill:var(--status-fill-sparse-good,#edb985)}.chart-fill-sparse-poor{fill:var(--status-fill-sparse-poor,#81b9a5)}.chart-fill-weak{fill:var(--status-fill-weak,#238778)}.chart-fill-mixed{fill:var(--status-fill-mixed,#a28bc7)}.chart-fill-insufficient-evidence{fill:var(--status-fill-insufficient-evidence,#c9d4dc)}.chart-fill-unobserved{fill:var(--status-fill-unobserved,#9fb2c0)}.chart-fill-not-applicable{fill:var(--status-fill-not-applicable,#e9edf0)}\n.chart-swatch-mastered{background:var(--status-fill-mastered,#d78b51)}.chart-swatch-sparse-good{background:var(--status-fill-sparse-good,#edb985)}.chart-swatch-sparse-poor{background:var(--status-fill-sparse-poor,#81b9a5)}.chart-swatch-weak{background:var(--status-fill-weak,#238778)}.chart-swatch-mixed{background:var(--status-fill-mixed,#a28bc7)}.chart-swatch-insufficient-evidence{background:var(--status-fill-insufficient-evidence,#c9d4dc)}.chart-swatch-unobserved{background:var(--status-fill-unobserved,#9fb2c0)}.chart-swatch-not-applicable{background:var(--status-fill-not-applicable,#e9edf0)}\n:host([data-interactive-map]) #brand+:is(.divider),:host([data-interactive-map]) h1{display:none}\n#personal{position:absolute;top:69px;right:var(--gutter);display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:6px 10px;font-size:12px;pointer-events:none}\n#personal span{display:flex;align-items:center;gap:5px}\n#personal i{width:9px;height:9px;border-radius:50%}\n.explorer.compact-legend .personal-legend{max-width:170px;gap:4px 9px;font-size:11px}\n#detail .panel-resizer{z-index:3}\n#tabs{gap:clamp(8px,1.25vw,22px)}\n#tabs button{white-space:nowrap}\n#lesson .row{flex-wrap:wrap}\n#lesson .source a{color:var(--ice)}\n#lesson .source p{margin-block:6px}\n#lesson .story-link{display:block;color:var(--ice);padding:5px 0;text-align:left}\n#lesson .visual-caption{min-height:3.7em}\n#lesson svg [fill=\"#23836d\"],#lesson svg [fill=\"#16836e\"]{fill:#65ebbd}\n#lesson svg [fill=\"#517ead\"]{fill:#8dc3ff}\n#lesson svg [fill=\"#bb783b\"]{fill:#ffc082}\n@container atlas (max-width:785px){#detail .panel-resizer{display:none}}\n@container (max-width:490px){#personal{top:auto;bottom:64px;right:10px}}\n\n/* =====================================================================\n   可拖拽面板把手 —— 「讲解」面板与「学生差异」抽屉共用\n   ---------------------------------------------------------------------\n   两个面板的宽度逻辑在 panel-resize.mjs 里；这里只负责外观：\n   左边缘 8px 的透明抓取条，悬停 / 拖动 / 键盘聚焦时显示薄荷色竖线。\n   本文件同时被主文档与知识地图的 shadow root 引用，所以只用自定义属性\n   取色（--panel-accent 在 theme.css 的调色板里定义，浅色与深色各一支）。\n   ===================================================================== */\n\n.panel-resizer {\n  position: absolute;\n  left: 0;\n  top: 0;\n  bottom: 0;\n  width: 8px;\n  z-index: 6;\n  padding: 0;\n  border: 0;\n  border-radius: 8px;\n  background: transparent;\n  cursor: col-resize;\n  touch-action: none;\n}\n\n.panel-resizer::before {\n  content: \"\";\n  position: absolute;\n  left: 3px;\n  top: 10px;\n  bottom: 10px;\n  width: 2px;\n  border-radius: 2px;\n  background: transparent;\n  transition: background .16s ease, box-shadow .16s ease;\n}\n\n.panel-resizer:hover::before,\n.panel-resizer:focus-visible::before,\n.panel-resizer.is-dragging::before {\n  background: var(--panel-accent, #3fa98d);\n  box-shadow: 0 0 0 3px color-mix(in srgb, var(--panel-accent, #3fa98d) 26%, transparent);\n}\n\n.panel-resizer:focus-visible {\n  outline: 2px solid var(--panel-accent, #3fa98d);\n  outline-offset: -2px;\n}\n\n/* 拖动期间整页禁用文本选择，光标保持 col-resize，避免选中旁边的文字。 */\nhtml.kf-panel-resizing,\nhtml.kf-panel-resizing * {\n  cursor: col-resize !important;\n  user-select: none !important;\n}\n\n@media (prefers-reduced-motion: reduce) {\n  .panel-resizer::before {\n    transition: none;\n  }\n}\n");
 </script></body></html>

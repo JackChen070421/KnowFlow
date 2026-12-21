@@ -47,6 +47,7 @@ def main() -> int:
     if args.finals and (args.run or args.llm):
         parser.error("--finals cannot use --run or --llm")
     auth = None
+    evaluation = None
     try:
         if args.finals:
             from knowflow.contracts import repo_root
@@ -70,6 +71,24 @@ def main() -> int:
                     f"学生 {student_id} / {DEFAULT_PASSWORD}",
                     flush=True,
                 )
+        if args.finals and auth and not args.users:
+            from zipfile import BadZipFile
+
+            from knowflow.web.evaluation import load_evaluation
+
+            source = repo_root() / "data/external/finals-eval/exports.zip"
+            if source.is_file():
+                try:
+                    data = load_evaluation(source, snapshot["materials"])
+                    accounts = AuthStore(
+                        users_path.with_name("finals-eval-users.json"), data["students"][0]["student_id"]
+                    )
+                    evaluation = data, accounts
+                    print("独立评测批已就绪，可在登录页切换。", flush=True)
+                except (AdaptError, BadZipFile, ValueError, KeyError, OSError, IndexError, TypeError):
+                    print("独立评测批加载失败，请检查本机评测包和账号文件。", flush=True)
+                    if args.prepare_only:
+                        return 1
         print(f"Validated dashboard data: {run}", flush=True)
         if args.prepare_only:
             return 0
@@ -79,6 +98,7 @@ def main() -> int:
             args.port,
             auth=auth,
             finals=args.finals,
+            evaluation=evaluation,
             thresholds_provider=(auth.policy_thresholds if auth is not None else None),
         )
     except OSError as exc:

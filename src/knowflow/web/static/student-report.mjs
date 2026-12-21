@@ -1,6 +1,5 @@
-import {savedAdvice,changeNote,diagnosisReason,names,practice,practiceSteps,targets,taskNames,verdicts} from './report-core.mjs';
+import {isExtra,savedAdvice,changeNote,diagnosisReason,names,practice,practiceSteps,targets,taskNames,verdicts} from './report-core.mjs';
 
-const tabs={diagnosis:'学习诊断',compare:'补充对比',plan:'学习建议'};
 const tone=status=>({'持续存在':'warm','已改正':'green','未发现问题':'green','待核实':'gold','偶发':'blue'}[status]||'muted');
 function el(tag,cls='',text=''){
  const element=document.createElement(tag);
@@ -24,6 +23,10 @@ function action(tab,skill,code){
 export {action as openReport};
 
 export function mountReport(doc,questions,progress,readHistory){
+ const evaluation=doc.dataset_id==='finals-eval';
+ const nodes=evaluation?['H1','N01','H2','N02']:['N01','N02','N03'];
+ const extra=evaluation?'H1、H2':'N03';
+ const tabs={diagnosis:'学习诊断',compare:evaluation?'练习对比':'补充对比',plan:'学习建议'};
  const host=el('div');document.body.append(host);
  const root=host.attachShadow({mode:'open'});
  root.innerHTML='<link rel="stylesheet" href="/student-report.css">'+
@@ -40,21 +43,21 @@ export function mountReport(doc,questions,progress,readHistory){
  dialog.addEventListener('close',()=>{history=null;article.replaceChildren()});
  let tab='diagnosis',active,selectedRecord='',formal=false,byQuestion=false,unmatched;
  const valid=[...doc.byId.values()];
- const count=valid.filter(a=>a.node_id!=='N03').length;
+ const count=valid.filter(a=>!isExtra(a.node_id)).length;
  const noExtra=doc.supplement_total?'补充作答尚无有效评分':'暂无补充作答';
  const scores=$('#scores');
  scores.append(el('strong','','分次测验得分率'));
- for(const node of ['N01','N02','N03']){
+ for(const node of nodes){
   const rows=valid.filter(r=>r.node_id===node);
   const sum=k=>rows.reduce((n,r)=>n+r[k],0);
   const pct=sum('max_score')?Math.round(sum('score')*1000/sum('max_score'))/10:null;
   const tr=el('div','track'),fill=el('div');
   fill.style.width=(pct||0)+'%';tr.append(fill);
   const meter=line(el('small','',node),tr,el('strong','',pct===null?'—':pct+'%'));
-  meter.title=node+(node==='N03'?' · 补充':' · 正式')+' · '+rows.length+' 份';
+  meter.title=node+(isExtra(node)?(evaluation?' · 练习':' · 补充'):' · 正式')+' · '+rows.length+' 份';
   scores.append(meter);
  }
- scores.append(el('small','','N03 单独统计，不计入正式成绩。'));
+ scores.append(el('small','',extra+' 单独统计，不计入正式成绩。'));
  $('#skills').textContent='按步骤 '+doc.items.length;
  $('#lost').textContent='按失分题 '+new Set(doc.lost.map(x=>x.row.record_id)).size;
  $('#skills').onclick=()=>setMode(false);
@@ -66,7 +69,7 @@ export function mountReport(doc,questions,progress,readHistory){
   render();
  }
  $('.heading small').textContent=progress.student_id+'  ·  正式 '+count+' 份  ·  '+
-   (doc.supplement_count?'补充 '+doc.supplement_count+' 份':noExtra);
+   (doc.supplement_count?(evaluation?'练习 ':'补充 ')+doc.supplement_count+' 份':noExtra);
  $('.close').onclick=()=>dialog.close();
  dialog.onclick=e=>{
   if(e.target!==dialog)return;
@@ -196,11 +199,12 @@ export function mountReport(doc,questions,progress,readHistory){
   const i=active;
   const category=tab==='diagnosis'&&formal?i.before:i.category;
   const title=line(el('h2','',i.title),badge(category));
+  if(i.frequency&&!formal)title.append(badge(i.frequency));
   const top=el('div','top');
   top.append(title,el('p','subtitle',(i.node?.title||names.indicator(i.root_indicator))+'  ·  '+i.root_indicator));
   if(tab==='diagnosis'&&i.after){
    const stages=el('div','stages');
-   for(const [label,value] of [['正式',true],['补充后',false]]){
+   for(const [label,value] of [['正式',true],[evaluation?'含练习':'补充后',false]]){
     const b=button(label,()=>{formal=value;selectedRecord='';byQuestion=false;search.value='';render()});
     b.setAttribute('aria-pressed',String(formal===value));stages.append(b);
    }
@@ -239,7 +243,8 @@ export function mountReport(doc,questions,progress,readHistory){
     (t?.carried.includes(p.point_id)?'（连带失分）':t?.review.includes(p.point_id)?'（待核查）':'')));
   }
   for(const [id,reason] of Object.entries(t?.review_notes||{}))detail.append(el('p','marked',id+' · '+reason));
-  detail.append(el('small','','记录 '+r.record_id+(t?.repeat_of?' · 重做自 '+t.repeat_of:'')));
+  const repeat=evaluation&&formal?t?.formal_repeat_of:t?.repeat_of;
+  detail.append(el('small','','记录 '+r.record_id+(repeat?' · 重做自 '+repeat:'')));
   return detail;
  }
  function trace(i,box,all){
@@ -277,14 +282,14 @@ export function mountReport(doc,questions,progress,readHistory){
   box.append(links,details);draw();
  }
  function diagnosis(i){
-  const rows=i.evidence.filter(o=>!formal||o.row.node_id!=='N03');
+  const rows=i.evidence.filter(o=>!formal||!isExtra(o.row.node_id));
   const first=block('01','哪道题，哪一步');
   const visible=byQuestion?rows.filter(o=>o.record_id===selectedRecord):rows;
   if(visible.length)trace(i,first,visible);
   else{
-   first.append(el('p','',formal&&i.before==='未发现问题'?'正式测验未单列这项问题。请切到补充后查看新增证据。':
+   first.append(el('p','',formal&&i.before==='未发现问题'?'正式测验未单列这项问题。请切换视图查看新增证据。':
     '现有作答没有单独展示这一步。先做一道题并写出过程，才能判断。'));
-   const context=i.context_ids.map(id=>doc.byId.get(id)).filter(r=>r&&(!formal||r.node_id!=='N03'));
+   const context=i.context_ids.map(id=>doc.byId.get(id)).filter(r=>r&&(!formal||!isExtra(r.node_id)));
    if(context.length)first.append(el('small','','仅供背景参考 · '+[...new Set(context.map(r=>r.material_id))].join('、')));
   }
   const second=block('02','判断依据');
@@ -301,25 +306,25 @@ export function mountReport(doc,questions,progress,readHistory){
  }
  function compare(i){
   const summary=el('div','summary');
-  summary.append(el('strong','',doc.supplement_count?'N03 · '+doc.supplement_count+' 份有效作答，'+doc.changes.length+' 项改判':noExtra),
+  summary.append(el('strong','',doc.supplement_count?extra+' · '+doc.supplement_count+' 份有效作答，'+doc.changes.length+' 项改判':noExtra),
    el('p','',doc.supplement_count?changeNote(i):'仅依据 N01、N02 判断。补充作答纳入评分后，再对比同一步骤。'));
   article.append(summary);
   const pair=el('div','pair');
-  for(const [title,state,stats] of [['正式测验',i.before,i.counts.formal],['合并补充后',i.after,i.counts.combined]]){
+  for(const [title,state,stats] of [['正式测验',i.before,i.counts.formal],[evaluation?'含日常练习':'合并补充后',i.after,i.counts.combined]]){
    const cell=el('section','stat');
    cell.append(el('small','',title),el('strong',tone(state),state||'暂无对比'),
-    el('p','',state?'观察 '+stats.opportunities+' 次 · 错 '+stats.errors+' 次':'未纳入 N03'));
+    el('p','',state?'观察 '+stats.opportunities+' 次 · 错 '+stats.errors+' 次':'未纳入 '+extra));
    pair.append(cell);
   }
   article.append(pair);
   const table=block('01','逐次作答依据');
-  for(const node of ['N01','N02','N03']){
+  for(const node of nodes){
    const events=i.evidence.filter(o=>o.row.node_id===node);
    const strip=line(el('strong','',node));strip.classList.add('strip');
-   if(!events.length)strip.append(el('small','',node==='N03'&&!i.after?noExtra:'未观察到这一步'));
+   if(!events.length)strip.append(el('small','',isExtra(node)&&!i.after?noExtra:'未观察到这一步'));
    for(const e of events){
     const b=button(e.row.material_id+' · '+verdicts[e.verdict]+(e.trace?.repeat_of?' · 重做':''),
-     ()=>{formal=node!=='N03';selectedRecord=e.record_id;switchTab('diagnosis')},'chip '+(e.verdict==='correct'?'green':e.verdict==='error'?'warm':'gold'));
+     ()=>{formal=!isExtra(node);selectedRecord=e.record_id;switchTab('diagnosis')},'chip '+(e.verdict==='correct'?'green':e.verdict==='error'?'warm':'gold'));
     b.title='查看 '+e.record_id+' 的作答';strip.append(b);
    }
    table.append(strip);

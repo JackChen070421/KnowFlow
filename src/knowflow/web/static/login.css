@@ -221,3 +221,29 @@ input, button { font: inherit; }
     scroll-behavior: auto !important;
   }
 }
+
+#batches:not([hidden]) {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  border: 0;
+  padding: 0;
+  margin: 0 0 18px;
+  gap: 8px;
+  min-width: 0;
+}
+#batches label { position: relative; cursor: pointer; }
+#batches input { position: absolute; opacity: 0; width: 1px; height: 1px; }
+#batches span {
+  display: grid;
+  gap: 5px;
+  padding: 10px 2px;
+  text-align: center;
+  color: #b6c9e6;
+  font-size: 14px;
+  border: 1px solid #97bcf03d;
+  border-radius: 12px;
+  background: #08173166;
+}
+#batches small { font-size: 11px; }
+#batches :checked + span { color: #dcf5ff; border-color: #85ceff; background: #5ebcff24; }
+#batches :focus-visible + span { outline: 2px solid white; outline-offset: 2px; }

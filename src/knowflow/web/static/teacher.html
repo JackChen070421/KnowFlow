@@ -55,11 +55,11 @@
 <dialog id="settings" aria-label="教师设置">
  <div class="row"><h2>教师设置</h2><button data-close>关闭</button></div>
  <label><input id="animate" type="checkbox"> 星图动效</label>
- <label><input id="online" type="checkbox"> 启用 AI 学情总结与核查建议</label>
- <p>仅发送预设的操作名称、诊断类别和行为类型。身份、作答、聊天与提问原文留在本机。密钥仅在本页使用。</p>
- <label>厂商<select id="provider"></select></label>
- <label>模型<input id="model" maxlength="100"></label>
- <label>API Key<input id="key" type="password" maxlength="256" autocomplete="off"></label>
+ <label data-online><input id="online" type="checkbox"> 启用 AI 学情总结与核查建议</label>
+ <p data-online>仅发送预设的操作名称、诊断类别和行为类型。身份、作答、聊天与提问原文留在本机。密钥仅在本页使用。</p>
+ <label data-online>厂商<select id="provider"></select></label>
+ <label data-online>模型<input id="model" maxlength="100"></label>
+ <label data-online>API Key<input id="key" type="password" maxlength="256" autocomplete="off"></label>
  <div class="row"><button id="logout">退出登录</button><button id="apply" class="primary">应用设置</button></div>
 </dialog>
 <dialog id="guide" aria-label="使用帮助">
@@ -71,7 +71,7 @@
  <p>点星伴可收起侧边栏，再点一次继续阅读。收起时会暂停证据播放，保留选中的节点、证据分支和输入内容。点「返回」或按 <kbd>Esc</kbd> 回到上一步。点卡片右上角「×」或左上角 KnowFlow 回到全部授权班级概览。</p>
  <h3>核查一条学情洞察</h3>
  <p>点画像中的「全部洞察」查看分次作答。点带下划线的文字进入证据页，沿左侧树切换分支，或点「播放依据」逐步定位。点题号可查看原答、评分点和连带失分。教材已载入时，可从知识点打开对应原页。</p>
- <p>「仅 N01」查看早期表现，「正式测验」统计 N01 和 N02。「含 N03 复核」用补充作答核对判断，正式得分保持不变。</p>
+ <p id="phaseHelp">「仅 N01」查看早期表现，「正式测验」统计 N01 和 N02。「含 N03 复核」用补充作答核对判断，正式得分保持不变。</p>
  <h3>用「对照」找出差异</h3>
  <ul>
   <li><b>相似学生</b>　直接选错因，或先点一名学生再选共性错因。多选会点亮符合任意一项的学生。只统计已有直接证据且未改正的错误。</li>
@@ -79,7 +79,7 @@
   <li><b>两人对照</b>　点选两名不同学生，点「开始对照」。选择共同题目和作答记录，并排核对双方步骤。</li>
  </ul>
  <h3>向星伴提问</h3>
- <p>试问「哪些同学商错但方向正确？」或「加入 N03 后谁有变化？」。学习行为只展示近 7 天或 30 天的分类统计，教师无法查看学生与星伴的对话。</p>
+ <p>试问「哪些同学商错但方向正确？」或「<span id="examplePhase">加入 N03 后谁有变化？</span>」。学习行为只展示近 7 天或 30 天的分类统计，教师无法查看学生与星伴的对话。</p>
 </dialog>
 <div id="status" role="status"></div>
 </body></html>

@@ -28,7 +28,10 @@ const display=id=>{
 const network=createNetwork($,n=>n.id?choose(n.id):setClass(n.cid));
 const paragraph=s=>tag('p',s);
 const keyword=(text,fn)=>btn(text,fn,'keyword');
-const stageName=stage=>({first:'仅 N01',formal:'正式测验',combined:'含 N03 复核'}[stage]);
+let evaluation=false;
+const nodeLabel=id=>id.startsWith('H')?' · 日常练习':id==='N03'?' · 补充':'';
+const category=i=>i.frequency?i.category+' · '+i.frequency:i.category;
+const stageName=stage=>({first:'仅 N01',formal:'正式测验',combined:evaluation?'含日常练习':'含 N03 复核'}[stage]);
 const motion=()=>$('animate').checked;
 const choices=()=>scope().map(s=>[s.id,display(s.id)+' · '+className(s.classroom)]);
 const options=(list,chosen,run,label)=>{
@@ -47,7 +50,7 @@ function cancel(){
 }
 async function api(op,payload,signal){
  const res=await fetch('/api/finals/teacher/'+op,{method:payload?'POST':'GET',signal,
-  headers:{'Content-Type':'application/json','X-KnowFlow-Teacher':'1'},body:payload?JSON.stringify(payload):undefined});
+  headers:{'Content-Type':'application/json','X-KnowFlow-Teacher':'1','X-KnowFlow-Dataset':op==='bootstrap'?'':evaluation?'finals-eval':'finals-public'},body:payload?JSON.stringify(payload):undefined});
  if(res.status===401){location.replace('/login');throw Error('登录已过期')}
  const data=await res.json();
  if(!res.ok)throw Object.assign(Error(data.error||'查询未完成，请重试。'),{status:res.status});
@@ -158,7 +161,7 @@ function render(){
  if(historyStack.length||kind!=='home'||page.reply||page.cid)bar.append(btn('← 返回',back));
  if(s){
   const phases=[['first','仅 N01'],['formal','正式测验']];
-  if(s.has_supplement)phases.push(['combined','含 N03 复核']);
+  if(s.has_supplement)phases.push(['combined',stageName('combined')]);
   bar.append(box('bar-tools',options(phases,stage,value=>select(s.id,value),'诊断阶段'),closeButton()));
  }
  $('scope').replaceChildren(small(s?display(s.id)+' · '+stageName(stage):classroom()?className(classroom()):'全部授权班级'),
@@ -184,7 +187,7 @@ function home(){
   rate.style.setProperty('--portion',(possible?got/possible*100:0)+'%');
   panel.append(box('metric',rate,box('',small('正式测验 · 得分率'),tag('h2',covered.length+' 人有作答'),small(list.length-covered.length+' 人暂无有效记录'))),
    box('insight',tag('b','✦ 星伴 · 了解学生'),paragraph('点击学生节点查看画像，或按操作和证据找人。'),
-    box('actions',quick('商错但方向正确'),quick('持续存在'),quick('补充后谁改判了'))));
+    box('actions',quick('商错但方向正确'),quick('持续存在'),quick(evaluation?'加入日常练习后谁有变化':'补充后谁改判了'))));
  }
  const shown=marked?list.filter(s=>marked.includes(s.id)):list;
  panel.append(tag('h3',marked?'符合条件 · '+shown.length+' 人':'学生名册'));
@@ -219,7 +222,7 @@ function listMode(on){
 function select(id,stage='formal',skill='',answer=null){
  return load(signal=>api('student',{student:id,stage,days},signal),data=>{
   if(stage==='combined'&&!data.has_supplement){
-   notice('该生暂无有效 N03，保留正式判断。');return select(id,'formal',skill,answer)
+   notice('该生暂无有效'+(evaluation?'日常练习':' N03')+'，保留正式判断。');return select(id,'formal',skill,answer)
   }
   const root={kind:'profile',label:'画像',children:[]};
   const session={data,root,answer,days};
@@ -265,7 +268,7 @@ function profile(){
   if(s.issues.length>3)text.append('还有 ',keyword((s.issues.length-3)+' 项诊断',()=>branch({key:'all',kind:'records',label:'全部作答'})),'可逐项核查。');
  }else text.textContent=summarize(s);
  if(s.stage==='combined'){
-  text.append('N03 仅用于复核，正式得分不变。');
+  text.append((evaluation?'H1、H2 日常练习':'N03')+'仅用于复核，正式得分不变。');
   for(const c of s.changes){
    text.append(keyword(c.label,()=>s.issues.some(i=>i.skill===c.skill)?showIssue(c.skill):
     c.refs.length?openRecord(c.refs[0]):branch({key:'all',kind:'records',label:'全部作答'})),
@@ -292,11 +295,11 @@ function records(){
  const s=page.session.data;
  panel.append(tag('h2','全部洞察'),small(display(s.id)+' · '+s.refs.length+' 份有效作答'));
  for(const [id,m] of Object.entries(s.nodes)){
-  panel.append(tag('h3',id+(id==='N03'?' · 补充':'')+'　'+pct(m.rate)),
+  panel.append(tag('h3',id+nodeLabel(id)+'　'+pct(m.rate)),
    refButtons(s.refs.filter(r=>r.node_id===id).map(r=>r.record_id)))
  }
  if(s.issues.length)panel.append(tag('h3','逐项核查'));
- for(const i of s.issues)panel.append(box('row',keyword(i.label,()=>showIssue(i.skill)),small(i.category)));
+ for(const i of s.issues)panel.append(box('row',keyword(i.label,()=>showIssue(i.skill)),small(category(i))));
 }
 function refButtons(ids){
  const row=box('actions'),s=page.session.data;
@@ -304,7 +307,7 @@ function refButtons(ids){
   const r=s.refs.find(r=>r.record_id===id);
   if(!r)continue;
   const repeated=s.refs.filter(ref=>ref.material_id===r.material_id);
-  const b=btn(r.material_id+(r.node_id==='N03'?' · 补充':'')+(r.repeat_of?' · 重做 '+repeated.indexOf(r):''),()=>openRecord(id));
+  const b=btn(r.material_id+nodeLabel(r.node_id)+(r.repeat_of?' · 重做 '+repeated.indexOf(r):''),()=>openRecord(id));
   b.title=r.node_id+' · '+id;row.append(b);
  }
  return row;
@@ -341,7 +344,7 @@ function showIssue(skill,step=0,playing=false){
 function evidence(){
  const {session,skill,step}=page,s=session.data;
  const i=s.issues.find(i=>i.skill===skill),steps=chain(i,s),item=steps[step];
- const head=box('row',small(display(s.id)+' · '+i.category),btn(page.playing?'暂停':'播放依据',()=>{
+ const head=box('row',small(display(s.id)+' · '+category(i)),btn(page.playing?'暂停':'播放依据',()=>{
   const pause=page.playing;
   cancel();
   if(pause){page.playing=false;render()}
@@ -634,6 +637,13 @@ $('logout').onclick=async()=>{
 };
 window.addEventListener('pageshow',event=>{if(event.persisted)location.reload()});
 api('bootstrap').then(data=>{
+ evaluation=data.dataset_id==='finals-eval';
+ if(evaluation){
+  for(const field of document.querySelectorAll('#settings [data-online]'))field.style.display='none';
+  document.querySelector('h1').textContent='班级学情星图 · 独立评测批';
+  $('phaseHelp').textContent='「仅 N01」查看早期表现，「正式测验」统计 N01 和 N02。「含日常练习」加入 H1 和 H2 复核判断，正式得分保持不变。';
+  $('examplePhase').textContent='加入日常练习后谁有变化？';
+ }
  books=data.books||[];roster=data.students;providers=data.providers;
  for(const id of [...new Set(roster.map(s=>s.classroom))].sort())$('classroom').add(new Option(className(id),id));
  for(const [key,p] of Object.entries(providers))$('provider').add(new Option(p.label,key));

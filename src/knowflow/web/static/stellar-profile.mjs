@@ -5,7 +5,8 @@ const themes=makeTopics(Object.values(topics));
 const pct=n=>n==null?'—':n+'%';
 export function drawProfile({body,bar,tag,button,progress,rows,state,focus,labels,show}){
  bar.append(tag('b','个人画像'),button('全部学习记录',()=>show('history'),'link'));
- const all=progress.ranks.all,stages=countStages(rows);
+ const evaluation=progress.dataset_id==='finals-eval';
+ const all=progress.ranks.all,stages=countStages(rows,evaluation);
  const hero=tag('section',null,'summary');
  const gauge=tag('div',null,'gauge');
  gauge.style.setProperty('--value',(all?.percent||0)+'%');
@@ -17,7 +18,7 @@ export function drawProfile({body,bar,tag,button,progress,rows,state,focus,label
  hero.append(gauge,intro);body.append(hero);
  const report=tab=>window.dispatchEvent(new CustomEvent('kf-report',{detail:{tab}}));
  const links=tag('div',null,'actions');
- links.append(button('学习诊断',()=>report('diagnosis')),button('补充对比',()=>report('compare')),button('学习建议',()=>report('plan')));
+ links.append(button('学习诊断',()=>report('diagnosis')),button(evaluation?'练习对比':'补充对比',()=>report('compare')),button('学习建议',()=>report('plan')));
  body.append(links);
  const charts=tag('div',null,'charts');
  function chart(title,items){
@@ -30,8 +31,8 @@ export function drawProfile({body,bar,tag,button,progress,rows,state,focus,label
   charts.append(box);
  }
  chart('分主题得分率',themes.map(t=>[t.title,progress.ranks[t.id]?.percent,t.color]));
- chart('分次测验得分率',stages.map(s=>[s.id+(s.id==='N03'?' 补充':'')+' · '+s.count+' 份',s.rate,s.id==='N03'?'#a69afa':'#83cfff']));
- body.append(charts,tag('small','按纳入评分的得分合计 ÷ 满分合计计算。N03 单独展示，未观测显示为 —。'));
+ chart('分次测验得分率',stages.map(s=>[s.id+(s.id.startsWith('H')?' 练习':s.id==='N03'?' 补充':'')+' · '+s.count+' 份',s.rate,(s.id.startsWith('H')||s.id==='N03')?'#a69afa':'#83cfff']));
+ body.append(charts,tag('small','按纳入评分的得分合计 ÷ 满分合计计算。'+(evaluation?'H1、H2':'N03')+' 单独展示，未观测显示为 —。'));
  const memories=learningMemories(state.events);
  body.append(tag('h3','长期记忆 · '+memories.length+' 个知识点'),tag('small','按最近学习时间排列，点击记录回到对话。自测与自述不计入正式成绩。'));
  if(!memories.length)body.append(tag('p','还没有对话。点星伴提问后，这里会按知识点保存记录。','memo'));

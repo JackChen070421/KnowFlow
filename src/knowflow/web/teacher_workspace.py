@@ -7,7 +7,7 @@ from functools import cached_property
 from jsonschema import Draft202012Validator
 
 from knowflow.contracts import repo_root
-from knowflow.diagnosis.finals.pipeline import assess_attempts
+from knowflow.diagnosis.finals.pipeline import EXTRA_NODES
 from knowflow.diagnosis.finals.profiles import comparisons, diagnose, metric, observations
 from knowflow.diagnosis.finals.step_review import review_notes
 from knowflow.diagnosis.finals.teaching import HINTS, PROBES, ROOT_HINTS
@@ -15,6 +15,7 @@ from knowflow.io.finals import records
 
 from .companion import PRESETS
 from .companion_advice import TOPIC
+from .evaluation import NODES, add_frequency, assess_rows, is_evaluation
 from .teacher_behavior import behavior
 from .teacher_queries import ask
 
@@ -61,6 +62,7 @@ def ref(a):
 class Workspace:
     def __init__(self, data, auth, journal):
         self.data, self.auth, self.journal = data, auth, journal
+        self.evaluation = is_evaluation(data)
         self.roster = {s["student_id"]: s["class_id"] for s in data.get("students", [])}
         self.catalog = {m["material_id"]: m for m in data.get("materials", [])}
         self.indicators = {i["indicator_id"] for i in data.get("indicators", [])}
@@ -75,9 +77,12 @@ class Workspace:
 
     @cached_property
     def stages(self):
-        full = assess_attempts(list(self.sources.values()), self.catalog)
-        # The pipeline orders by node, so repeat_of can only refer backwards.
-        formal = [a for a in full if a["node_id"] in ("N01", "N02")]
+        full = assess_rows(self.data, self.sources.values(), self.catalog)
+        # Practice may precede a test. Keep all practice links out of formal results.
+        if self.evaluation:
+            formal = assess_rows(self.data, records(self.data), self.catalog)
+        else:
+            formal = [a for a in full if a["node_id"] in ("N01", "N02")]
         return {
             "first": split(a for a in formal if a["node_id"] == "N01"),
             "formal": split(formal),
@@ -92,7 +97,7 @@ class Workspace:
                 for r in records(
                     self.data, stage="combined" if stage == "combined" else "formal", view="audit"
                 )
-                if stage != "first" or r["node_id"] == "N01"
+                if not r.get("absent") and (stage != "first" or r["node_id"] == "N01")
             )
             for stage in self.stages
         }
@@ -115,6 +120,8 @@ class Workspace:
 
     @cached_property
     def books(self):
+        if self.evaluation:
+            return {}
         raw = (repo_root() / "data/raw/finals-public").resolve()
         books = {}
         for mid, material in self.catalog.items():
@@ -149,6 +156,7 @@ class Workspace:
             for sid in sorted(allowed)
         ]
         return dict(
+            dataset_id=self.data["dataset_id"],
             students=students,
             books=sorted(self.books),
             providers={k: dict(label=v["label"], model=v["model"]) for k, v in PRESETS.items()},
@@ -159,6 +167,8 @@ class Workspace:
         rows = self.rows(sid, stage)
         issues = [dict(i, focus=concept(i["skill"])) for i in self.diagnoses(sid, stage)]
         for issue in issues:
+            if self.evaluation and stage == "combined":
+                add_frequency(issue, issue)
             if issue["plan"]["probe"]:
                 source = PROBES[issue["skill"]]
                 issue["probe_guide"] = {k: source[k] for k in ("solution", "check")}
@@ -172,7 +182,7 @@ class Workspace:
                 added = [
                     r["record_id"]
                     for r, o in observations(rows).get(skill, [])
-                    if r["node_id"] == "N03"
+                    if r["node_id"] in EXTRA_NODES
                 ]
                 if a != b or added:
                     changes.append(
@@ -195,7 +205,7 @@ class Workspace:
             },
             nodes={
                 n: stats([a for a in rows if a["node_id"] == n])
-                for n in sorted({a["node_id"] for a in rows})
+                for n in sorted({a["node_id"] for a in rows}, key=NODES.index if self.evaluation else None)
             },
             issues=issues,
             changes=changes,
@@ -212,7 +222,7 @@ class Workspace:
                 for k, items in seen.items()
                 for r, o in items
             ],
-            has_supplement=any(a["node_id"] == "N03" for a in self.rows(sid, "combined")),
+            has_supplement=any(a["node_id"] in EXTRA_NODES for a in self.rows(sid, "combined")),
             behavior=behavior(self.journal, self.auth, sid, days),
         )
 
@@ -347,6 +357,8 @@ class Workspace:
     def request(self, account, op, p):
         allowed = self.allowed(account)
         if not allowed:
+            raise PermissionError
+        if self.evaluation and p.get("key"):
             raise PermissionError
         if not REQUEST.is_valid(p):
             raise ValueError

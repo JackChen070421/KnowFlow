@@ -58,6 +58,7 @@ export function traceRoots(node,stage,index){
 export function createGrowth(ui,source){
  const {points,index,openPanel,popup,body,button,tag,signal,navigate,reduced,byId:$}=ui;
  const {first,formal,combined}=source.history;
+ const evaluation=source.dataset_id==='finals-eval';
  const statesFor=(p,stage)=>ecology(index[p.id],stage,
   stage!==first&&index[p.id].question_ids.some(id=>source.items[id]?.count));
  const current=new Map(points.map(p=>[p,statesFor(p,formal)]));
@@ -71,7 +72,7 @@ export function createGrowth(ui,source){
   openPanel('星球生长',()=>{
    const state=current.get(p),prior=statesFor(p,first),extra=combined&&statesFor(p,combined);
    const stages=[['N01',prior],['正式测验',state]];
-   if(extra)stages.push(['含 N03',extra]);
+   if(extra)stages.push([evaluation?'含日常练习':'含 N03',extra]);
    const grid=tag('div','','growth'),sky=tag('div','','world'),panel=tag('div','','fieldnotes');
    const canvas=tag('canvas'),counter=tag('span','','planet-tag'),track=tag('div','','track-time');
    const still=reduced||!$('motion').checked;
@@ -147,7 +148,7 @@ export function createGrowth(ui,source){
     start(opening)
    }
    stages.forEach(([label],i)=>timeline.append(button(label,()=>show(i))));
-   if(!extra)timeline.title='暂无可纳入的 N03 补充作答';
+   if(!extra)timeline.title=evaluation?'暂无有效日常练习':'暂无可纳入的 N03 补充作答';
    show(1);
    popup.addEventListener('close',stop,{once:true,signal});
   })

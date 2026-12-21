@@ -139,7 +139,7 @@ def ask(ws, allowed, p, stage):
         return result("请核对两人在同一测验中的共同题目。", named, action="compare")
     if any(
         token not in {s.upper() for s in allowed}
-        for token in re.findall(r"\bF\d+\b", text.upper(), re.ASCII)
+        for token in re.findall(r"\b[FG]\d+\b", text.upper(), re.ASCII)
     ):
         return result("当前范围无法定位该学生，请检查班级和编号。")
     sid = named[0] if named else p.get("student")
@@ -185,7 +185,8 @@ def ask(ws, allowed, p, stage):
     def issues(s):
         return ws.diagnoses(s, stage)
 
-    if re.search("补充|改判|N03", text, re.I):
+    if re.search("补充|改判|N03|日常练习|H[12]", text, re.I):
+        extra = "日常练习" if ws.evaluation else "N03"
         if sid and not re.search("哪些|谁|全班", text):
             return result("请核对补充记录前后的变化。", [sid], action="review_student")
 
@@ -194,7 +195,7 @@ def ask(ws, allowed, p, stage):
 
         ids = [s for s in group if labels(s, "formal") != labels(s, "combined")]
         return result(
-            f"{len(ids)} 人加入补充记录后判断发生变化。可进入含 N03 视图核实。",
+            f"{len(ids)} 人加入补充记录后判断发生变化。可进入含 {extra} 视图核实。",
             ids,
             action="changes",
         )

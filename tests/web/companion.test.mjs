@@ -145,3 +145,10 @@ test('short follow-ups adjust the model plan while keeping the previous topic',(
  assert.equal(ask('为什么呢？').goal,'解释推荐理由');
  assert.equal(ask('换个方向').focus,null);
 });
+
+test('independent practice and exams retain their four separate denominators',()=>{
+ const row={node_id:'H1',decision:'included',score:3,max_score:4};
+ const stages=countStages([row,{...row,node_id:'N01',score:1},{...row,node_id:'H2',decision:'unscored'}],true);
+ assert.deepEqual(stages.map(s=>s.id),['H1','N01','H2','N02']);
+ assert.deepEqual(stages.map(s=>s.rate),[75,25,null,null]);
+});

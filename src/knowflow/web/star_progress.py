@@ -3,10 +3,11 @@
 from collections import Counter, defaultdict
 from statistics import mean
 
-from knowflow.diagnosis.finals.pipeline import assess_attempts, transitions
+from knowflow.diagnosis.finals.pipeline import transitions
 from knowflow.diagnosis.finals.profiles import diagnose, observations
 from knowflow.diagnosis.finals.step_review import review_notes
 from knowflow.io.finals import records
+from knowflow.web.evaluation import add_frequency, assess_rows, is_evaluation
 
 
 def _signals(rows, issues):
@@ -31,16 +32,19 @@ def _signals(rows, issues):
 
 
 def star_diagnosis(data, sid, *, with_report=False):
-    """Freeze the formal result before separately evaluating any N03 evidence."""
+    """Freeze the formal result before separately evaluating additional evidence."""
+    evaluation = is_evaluation(data)
+    extra_stage = "practice" if evaluation else "supplement"
     catalog = {m["material_id"]: m for m in data["materials"]}
     indicators = {i["indicator_id"] for i in data["indicators"]}
 
     def assess_stage(stage):
         own = records(data, stage=stage, view="included", student_id=sid)
-        return assess_attempts(own, catalog)
+        return assess_rows(data, own, catalog)
 
     def exposure(stage):
-        return records(data, stage=stage, view="audit", student_id=sid)
+        rows = records(data, stage=stage, view="audit", student_id=sid)
+        return [r for r in rows if not r.get("absent")]
 
     formal = assess_stage("formal")
     issues = diagnose(formal, catalog, indicators, exposure("formal"))
@@ -50,15 +54,22 @@ def star_diagnosis(data, sid, *, with_report=False):
         "formal": _signals(formal, issues),
     }
     combined, current = formal, issues
-    if records(data, stage="supplement", view="included", student_id=sid):
+    if records(data, stage=extra_stage, view="included", student_id=sid):
         combined = assess_stage("combined")
         current = diagnose(combined, catalog, indicators, exposure("combined"))
         history["combined"] = _signals(combined, current)
     fields = ("root_indicator", "category", "explanation", "action", "evidence_ids")
     result = dict(issues=[{k: i[k] for k in fields} for i in issues], history=history)
     if with_report:
-        total = len(records(data, stage="supplement", view="latest", student_id=sid))
+        total = len(records(data, stage=extra_stage, view="latest", student_id=sid))
         report = _report(sid, formal, combined, issues, current, catalog, total)
+        if evaluation:
+            report["dataset_id"] = data["dataset_id"]
+            for row in formal:
+                report["trace"][row["record_id"]]["formal_repeat_of"] = row["repeat_of"]
+            by_skill = {i["skill"]: i for i in current}
+            for item in report["items"]:
+                add_frequency(item, by_skill.get(item["skill"]))
         own = {r["record_id"]: r for r in records(data, stage="combined", student_id=sid)}
         for a in combined:
             rid = a["record_id"]

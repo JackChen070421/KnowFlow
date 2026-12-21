@@ -32,12 +32,12 @@ def attempt_order(r):
     return r["node_id"], r["submitted_at"], r["record_id"]
 
 
-def assess_attempts(records, catalog):
+def assess_attempts(records, catalog, *, order=attempt_order, crosscheck=None):
     """Link repeat attempts within the caller's stage and student scope."""
     rows = []
     previous = {}
-    for record in sorted(records, key=attempt_order):
-        row = assess(record, catalog[record["material_id"]])
+    for record in sorted(records, key=order):
+        row = assess(record, catalog[record["material_id"]], crosscheck=crosscheck)
         key = (row["student_id"], row["material_id"])
         row["repeat_of"] = previous.get(key)
         previous[key] = row["record_id"]
@@ -87,13 +87,16 @@ def unique(values):
     return list(dict.fromkeys(values))
 
 
+EXTRA_NODES = ("N03", "H1", "H2")
+
+
 def stage_counts(entries):
     valid = [(row, o) for row, o in entries if o["verdict"] in {"error", "correct"}]
     return {
         stage: dict(opportunities=len(group), errors=sum(o["verdict"] == "error" for _, o in group))
         for stage, group in (
-            ("formal", [(r, o) for r, o in valid if r["node_id"] != "N03"]),
-            ("supplement", [(r, o) for r, o in valid if r["node_id"] == "N03"]),
+            ("formal", [(r, o) for r, o in valid if r["node_id"] not in EXTRA_NODES]),
+            ("supplement", [(r, o) for r, o in valid if r["node_id"] in EXTRA_NODES]),
             ("combined", valid),
         )
     }
@@ -101,7 +104,7 @@ def stage_counts(entries):
 
 def transitions(formal, combined, participants):
     traces = combined["attempts"]
-    new = {a["record_id"] for a in traces if a["node_id"] == "N03"}
+    new = {a["record_id"] for a in traces if a["node_id"] in EXTRA_NODES}
     changes = []
     for left, right in zip(formal["students"], combined["students"], strict=True):
         sid = left["student_id"]
@@ -166,7 +169,7 @@ def transitions(formal, combined, participants):
                 new_repeats = sum(
                     bool(r["repeat_of"])
                     for r, o in by_skill.get(skill, [])
-                    if r["node_id"] == "N03" and o["verdict"] in {"correct", "error"}
+                    if r["node_id"] in EXTRA_NODES and o["verdict"] in {"correct", "error"}
                 )
                 if new_repeats:
                     end += f"新增观察中有{new_repeats}次为同题重做。"
@@ -324,7 +327,7 @@ def validate(result, data):
             [a for a in result["combined"]["attempts"] if a["student_id"] == change["student_id"]]
         ).get(change["skill"], [])
         if change["counts"] != stage_counts(relevant) or change["added_ids"] != [
-            a["record_id"] for a, _ in relevant if a["node_id"] == "N03"
+            a["record_id"] for a, _ in relevant if a["node_id"] in EXTRA_NODES
         ]:
             raise ValueError("inconsistent supplemental counts")
         if (

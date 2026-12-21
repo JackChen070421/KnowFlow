@@ -10,7 +10,7 @@
 
 读写均需 X-KnowFlow-Companion: 1 及 X-KnowFlow-Viewer（对当前学生编号执行 encodeURIComponent）。两个请求头只用于一致性检查，权限来自服务端会话。explain 的 parentTopic 可选，只允许已有知识点。
 
-只在 finals-public 登录学生端使用。GET /api/finals/companion 返回 revision、active、style、events 和 providers。POST 需同源 JSON、X-KnowFlow-Companion: 1、当前 viewer（仅校验会话切换，归属始终从服务端会话取得）。数据存于 data/learning/finals-public/companion.sqlite3。账号和学生编号共同隔离。
+仅用于公开批和独立评测包的登录学生端。独立评测包禁用 explain 和 advise 的在线调用。GET /api/finals/companion 返回 revision、active、style、events 和 providers。POST 需同源 JSON、X-KnowFlow-Companion: 1、当前 viewer（仅校验会话切换，归属始终从服务端会话取得）。数据存于 data/learning/<dataset_id>/companion.sqlite3。账号和学生编号共同隔离。
 
 - append 携带 revision、parent（空串为新主线，否则为既有节点 ID）、topic（C-001 至 C-028）、kind、question、answer。可选 adviceSource（ai、local、fallback）与 skill（同一知识点的步骤）只供展示和续学，不作为正式证据。节点由服务生成 id、at。ask 追问，alternate 从同一轮换讲法，hint 提示，retry 答错，assisted 参考提示后答对，pass 未点提示答对，done 自述已解决。每条记录指向先前节点，主线和兄弟分支独立。练习由浏览器自测，不作为可信评分。
 - focus 选择要继续的节点，style 设置简明 / 举例 / 提问，clear 删除本账号全部记录和偏好。写入带上一版 revision，过期返回 409。所有时间为 UTC 秒。
@@ -23,7 +23,7 @@
 
 ## 个人学习报告
 
-仅 finals-public 的学生会话在 GET /api/finals 中得到 student_report。服务端从当前会话选取本人 included 记录。每次读取按正式记录与合并记录分别计算，复用任务 2 的 diagnose 和 transitions，与官方表使用同一套判据。补充作答的参与、有效条数分别标注。未纳入的补充记录不产生改判。
+仅公开批和独立评测包的学生会话在 GET /api/finals 中得到 student_report。服务端从当前会话选取本人 included 记录。每次读取按正式记录与合并记录分别计算，复用任务 2 的 diagnose 和 transitions，与官方表使用同一套判据。补充作答的参与、有效条数分别标注。未纳入的补充记录不产生改判。
 
 - items 按操作键 skill 合并正式判断与补充后判断。before、after、change、counts、added_ids、action_before、action_after、materials_before、materials 沿用任务 2 字段。未参加补充作答时 after 为空。label 指待查操作，不能直接当作已发生错误。
 - evidence 按记录提供实际观察类型、对应评分点与解题行号。paths 标明前置路径依据。context_ids 仅是背景，support_ids 仅用于排除其他解释。trace 按记录提供关联评分项目和连带失分点。原题及个人原文仍由已有授权的 questions / attempts 在本机连接。trace 中的 review_notes 仅包含本人待查评分点的核查理由。报告不返回标准答案、其他学生记录或完整班级诊断。

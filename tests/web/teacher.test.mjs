@@ -1,7 +1,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {className,layout,reframe,overviewScale} from '../../src/knowflow/web/static/teacher-network.mjs';
-import {projectPoint,zoomCamera,wheelFactor,flightView,restTilt} from '../../src/knowflow/web/static/star-geometry.mjs';
+import {className,layout,reframe,overviewAxes,dragView} from '../../src/knowflow/web/static/teacher-network.mjs';
+import {projectPoint,zoomCamera,wheelFactor,flightView,restTilt,rotateCamera} from '../../src/knowflow/web/static/star-geometry.mjs';
 import {chain,concept,pct,summarize,matchingIds,readings,addBranch,comparisonGroups,comparisonPair} from '../../src/knowflow/web/static/teacher-evidence.mjs';
 
 test('Every student has one stable position independent of score and missing evidence',()=>{
@@ -20,22 +20,48 @@ const camera={x:.23,y:-.17,k:1.4,az:.4,tilt:restTilt};
 
 test('Rotating a two-class overview keeps both clusters inside the available frame',()=>{
  const students=Array.from({length:40},(_,i)=>({id:'X'+i,classroom:i<20?'a':'b'}));
- for(const [w,h] of [[464,646],[914,548],[350,206]]){
-  const scale=Math.min(w,h);
-  const nodes=layout(students,w,h).map(n=>({...n,pos:[n.x/scale,n.y/scale,(n.depth||0)/scale]}));
+ for(const [w,h] of [[464,646],[914,548],[350,206],[920,815]]){
+  const scale=Math.sqrt(w*h);
+  const nodes=layout(students,w,h).map(n=>({...n,pos:[n.x/w,n.y/h,(n.depth||0)/scale]}));
   const [a,b]=nodes.filter(n=>!n.id);
   assert.ok(a.x<b.x&&a.y<b.y);
-  for(const tilt of [.17,restTilt,1.23]){
+  const axes=overviewAxes(nodes,w,h);
+  for(const dy of [-1000,0,1000]){
    for(let i=0;i<24;i++){
-    const view={az:i*Math.PI/12,tilt,x:0,y:0,k:1};
-    const unit=overviewScale(nodes,view,scale,w,h);
+    const view=dragView({...camera,x:0,y:0,k:1,az:0},null,-i*Math.PI/12/.005,dy,false,axes);
     for(const n of nodes){
      const p=projectPoint(view,n.pos);
-     assert.ok(Math.abs(p.x*unit)<=w/2+1e-6&&Math.abs(p.y*unit)<=h/2+1e-6);
+     assert.ok(Math.abs(p.x*axes.rx)<=w/2+1e-6&&Math.abs(p.y*axes.ry)<=h/2+1e-6);
     }
    }
   }
  }
+});
+
+test('Class rotation preserves the pivot and zoom across a steep drag and return',()=>{
+ const pivot=[.31,-.12,.02],axes={rx:913,ry:608};
+ const start=projectPoint(camera,pivot);
+ for(const [dx,dy] of [[12,70],[6,300],[12,70],[0,0]]){
+  const view=dragView(camera,pivot,dx,dy,false,axes);
+  near(view.k,camera.k);
+  near(view.az,camera.az-dx*.005);
+  near(view.tilt,rotateCamera(camera,pivot,-dx*.005,dy*.0045).tilt);
+  const point=projectPoint(view,pivot);
+  near(point.x,start.x);near(point.y,start.y);
+ }
+ const moved=projectPoint(dragView(camera,pivot,75,-38,true,axes),pivot);
+ near((moved.x-start.x)*axes.rx*camera.k,75);
+ near((moved.y-start.y)*axes.ry*camera.k,-38);
+});
+
+test('Vertical drags reach both student camera limits and reverse immediately',()=>{
+ const axes={rx:920,ry:610};
+ const drag=(start,dy)=>dragView(start,null,0,dy,false,axes);
+ const low=drag(camera,-400),high=drag(low,800);
+ near(low.tilt,.17);near(high.tilt,1.23);
+ near(drag(low,1).tilt,.1745);
+ near(drag(high,-1).tilt,1.2255);
+ near(drag(drag(camera,85),-85).tilt,camera.tilt);
 });
 
 test('Wheel and pinch keep the projected point under the pointer or moving midpoint',()=>{
@@ -63,13 +89,14 @@ test('Class filtering preserves planet identity and position at the start of a f
  assert.equal(className(b.cid),'七年级（2）班');
  assert.equal(a.color,b.color);
  for(const [before,after] of [[a,b],[b,a]]){
-  const start=reframe(camera,before,after),old=projectPoint(camera,before.pos);
+  const from={rx:800,ry:512},to={rx:777,ry:497};
+  const start=reframe(camera,before,after,from,to),old=projectPoint(camera,before.pos);
   const center=projectPoint({...camera,x:0,y:0},after.pos);
   const end={...camera,x:center.x,y:center.y,k:1.7};
   for(const s of [0,.25,.5,.75,1]){
    const view=flightView(start,end,s),p=projectPoint(view,after.pos);
-   near(p.x*view.k,old.x*camera.k*(1-s));
-   near(p.y*view.k,old.y*camera.k*(1-s));
+   near(p.x*view.k*to.rx,old.x*camera.k*from.rx*(1-s));
+   near(p.y*view.k*to.ry,old.y*camera.k*from.ry*(1-s));
   }
  }
 });

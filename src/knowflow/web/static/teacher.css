@@ -35,6 +35,9 @@ body.wide main{grid-template-columns:minmax(0,1fr) clamp(405px,36vw,525px)}
 .modes,#zoom{padding:4px;gap:3px;font-size:13px}
 [aria-pressed=true]{color:#c8e8ff;background:#213757;border:1px solid #3d5886}
 .hud{bottom:18px;color:#b5c7df;font-size:12px}
+#tips,#tips span{display:flex;align-items:center;gap:7px;white-space:nowrap}
+#tips{gap:20px;color:#93a5c2}
+#tips .ic{width:15px;height:15px}
 .orb{position:absolute;top:0;left:0;display:block;padding:0;width:calc(2 * var(--radius));height:calc(2 * var(--radius));border-radius:50%;border:1px solid #eafaffb5;background:radial-gradient(circle at 43% 40%,#fff,var(--tint) 65%);box-shadow:0 0 7px var(--tint),0 0 17px color-mix(in srgb,var(--tint) 52%,transparent);transition:opacity .25s}
 .orb:after{content:"";position:absolute;inset:-8px;border-radius:50%}
 .sun:before{content:"";position:absolute;inset:-5px;border-radius:50%;border:1px solid var(--tint);opacity:.5}

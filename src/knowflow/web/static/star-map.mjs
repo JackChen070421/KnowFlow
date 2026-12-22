@@ -1,5 +1,5 @@
 import {storyContent,mountNodeVisual} from './course-stories.mjs';
-import {createMapLabels,placeQuestionCaption,relationTarget,relationHint,relationGroups,appendRelationSummary} from './star-labels.mjs';
+import {createMapLabels,placeQuestionCaption,relationPoint,relationTarget,relationHint,relationGroups,appendRelationSummary} from './star-labels.mjs';
 import {makeTopics,logicRanks,captionLevel,maxTopicZoom,questionZoom,restTilt,projection,rotateCamera,zoomCamera,wheelFactor,flightView} from './star-geometry.mjs';
 
 const tau=Math.PI*2;
@@ -205,6 +205,9 @@ export function mountStars(container,root,graph,questions,stories={},appendSourc
  const ctx=$('sky').getContext('2d'),scene=$('scene');
  const routes=[],routeHint=tag('span','','route-hint');
  routeHint.hidden=true;scene.append(routeHint);
+ const routeGuide=tag('span','点击高亮连线，切换知识点','route-guide');
+ routeGuide.hidden=true;host.append(routeGuide);
+ let routeStart=0;
  function scaleCanvas(c){
   c.width=Math.round(canvasW*dpr);c.height=Math.round(canvasH*dpr);
   const g=c.getContext('2d');g.setTransform(dpr,0,0,dpr,0,0);return g
@@ -420,6 +423,7 @@ export function mountStars(container,root,graph,questions,stories={},appendSourc
   const showPoints=captionLevel(view.k)>=2;
   const showQuestions=captionLevel(view.k)>=3;
   const boxes=[];
+  if(routes.length)boxes.push({l:W/2-100,r:W/2+100,t:H-(W<640&&!smallView?100:47),b:H});
   if((active||focus)&&!smallView)boxes.push({l:0,t:0,r:152,b:115});
   const boundary=smallView?5:W<650?56:63;
   if(!$('personal').hidden)boxes.push({l:W-$('personal').offsetWidth-36,t:64,r:W,b:74+$('personal').offsetHeight});
@@ -543,10 +547,39 @@ export function mountStars(container,root,graph,questions,stories={},appendSourc
  const sparks=tag('canvas');sparks.style.cssText='position:absolute;inset:0;pointer-events:none;width:100%;height:100%';
  $('sky').after(sparks);
  const fx=sparks.getContext('2d'),glints=[];
+ // Draw only over hit-tested links. A fixed spacing keeps long off-screen paths visible.
+ function traceRoutes(now){
+  if(flight||student?.motion?.()===false)return;
+  fx.save();
+  fx.globalCompositeOperation='lighter';
+  fx.lineCap='round';
+  for(const route of routes){
+   const peer=other(route,active.id);
+   const distance=Math.hypot(peer.x-active.x,peer.y-active.y);
+   if(distance<35)continue;
+   const color=route.kind==='prerequisite'?peer.color:route.kind==='related_to'?'#c696ff':'#ffab71';
+   const spacing=clamp(distance,155,275);
+   for(let d=((now-routeStart)*.13)%spacing;d<distance;d+=spacing){
+    if(d<=12)continue;
+    const head=relationPoint(route,active,d/distance);
+    if(!inFrame(head,32))continue;
+    const tail=relationPoint(route,active,Math.max(0,d-30)/distance);
+    const glow=fx.createLinearGradient(tail.x,tail.y,head.x,head.y);
+    glow.addColorStop(0,rgba(color,0));glow.addColorStop(.8,rgba(color,.75));glow.addColorStop(1,'#fff');
+    fx.globalAlpha=clamp(Math.min(d-12,distance-d-5)/23,0,1)*(hover&&hover!==peer ? .38 : .93);
+    fx.strokeStyle=glow;fx.lineWidth=hover===peer?3:2;
+    fx.beginPath();fx.moveTo(tail.x,tail.y);fx.lineTo(head.x,head.y);fx.stroke();
+    haze(fx,head.x,head.y,10,color,.75);
+    fx.fillStyle='#fff';fx.beginPath();fx.arc(head.x,head.y,hover===peer?2.7:2,0,tau);fx.fill()
+   }
+  }
+  fx.restore()
+ }
  function twinkle(now){
   fx.clearRect(0,0,canvasW,canvasH);
   student?.planets.celebrate(now);
-  if(mode!=='sky'||!$('motion').checked||active)return;
+  if(mode!=='sky'||!$('motion').checked)return;
+  if(active)return traceRoutes(now);
   for(const {a,b,mid,color,offset,speed} of moving){
    const t=(offset+now*.001*speed)%1,k=1-t;
    const x=k*k*a.x+2*t*k*mid.x+t*t*b.x,y=k*k*a.y+2*t*k*mid.y+t*t*b.y;
@@ -568,6 +601,12 @@ export function mountStars(container,root,graph,questions,stories={},appendSourc
   ctx.clearRect(0,0,canvasW,canvasH);
   if(mode==='sky')drawNetwork();
   if(mode==='logic')drawLogic();
+  const guide=routes.length>0&&!flight;
+  if(guide&&routeGuide.hidden){
+   routeStart=performance.now();
+   requestTick()
+  }
+  routeGuide.hidden=!guide;
   for(const [p,b] of captions)b.hidden=!visible.has(p);
   $('percent').textContent=Math.round(view.k*100)+'%';
   $('minus').disabled=view.k<=minZoom();
@@ -594,7 +633,8 @@ export function mountStars(container,root,graph,questions,stories={},appendSourc
   lastFrame=now;requestTick()
  }
  function requestTick(){
-  animated=student?.planets.animating||($('motion').checked&&mode==='sky'&&!active);
+  animated=student?.planets.animating||($('motion').checked&&mode==='sky'&&
+   (!active||routes.length>0&&student?.motion?.()!==false));
   if(!signal.aborted&&!frameId&&(flight||spin||animated)&&!document.hidden)frameId=requestAnimationFrame(tick)
  }
  function fly(v,instant=false){
@@ -730,7 +770,7 @@ export function mountStars(container,root,graph,questions,stories={},appendSourc
    highlight(p||peer||null);
    routeHint.hidden=!peer||!!flight;
    if(!routeHint.hidden){
-    routeHint.textContent=relationHint(active,peer,routes);
+    routeHint.textContent='点击跳转 · '+relationHint(active,peer,routes);
     routeHint.style.left=clamp(pt.x,116,W-116)+'px';
     routeHint.style.top=(pt.y<56?pt.y+24:pt.y-45)+'px';
    }
@@ -835,6 +875,7 @@ export function mountStars(container,root,graph,questions,stories={},appendSourc
   }else if(point&&!active){
    returnView={...view}
   }
+  if(active!==point)routeGuide.hidden=true;
   mode=next;focus=topic;active=point;
   if(!point){trail=[];returnView=null}
   update();
@@ -891,6 +932,11 @@ export function mountStars(container,root,graph,questions,stories={},appendSourc
       lesson.append(button(index[id].title+' ↗',()=>jump(id),'story-link'));
      }
     }
+    const readings=student?.readings?.(n);
+    if(readings?.length){
+     const links=tag('div','','row');
+     links.append(tag('small','教材选读'),...readings);src.append(links);
+    }
     appendSources(src,n,tag);
     for(const id of n.indicator_ids)row.append(button(mapNames.indicator(id)+' · 指标关系',()=>prereqs(id)));
     src.append(tag('small',mapNames.source(n.source_locator)),row);lesson.append(src)
@@ -925,6 +971,11 @@ export function mountStars(container,root,graph,questions,stories={},appendSourc
    const section=tag('section'),title=tag('h3',t.title);
    title.prepend(tag('i','','dot'));title.append(tag('small',t.nodes.length+' 个知识点'));
    section.style.setProperty('--c',t.color);section.append(title);
+   const chapters=student?.chapters?.(t.nodes.map(p=>index[p.id]));
+   if(chapters?.length){
+    const links=tag('div','','row');
+    links.append(tag('span','教材章节'),...chapters);section.append(links);
+   }
    for(const p of t.nodes){
     const n=index[p.id],b=button('',()=>selectObject(p));
     if(student)b.dataset.star=p.id;
@@ -990,11 +1041,12 @@ export function mountStars(container,root,graph,questions,stories={},appendSourc
  function help(){
   openPanel('探索数学知识星图',()=>{
    for(const [title,text] of [
+    ...($('catalog').querySelector('a.textbook')?[['查阅教材','在列表中点章节名，或点知识点卡片的「教材出处」，在新标签页查看对应的 PDF 页。部分讲解末尾还有「教材选读」，可直接查看法则和例题。']]:[]),
     ...(finals?[['作答核查','点击使用帮助左侧的文档图标核查作答。退出登录请点使用帮助右侧的设置齿轮。']]:[]),
     ...(finals&&studentFactory&&!container.hasAttribute('data-teacher')?[['星伴与画像','点开星伴，点击回答的虚线词可深入，选圆点切换对话。点「学习报告」看错题、补充作答前后对比和学习建议。人像按钮可查看个人统计和长期记忆。在右上角「设置」中调整星伴讲解偏好或接入 AI。']]:[]),
     ['从星团到题目','缩远可看到「七年级数学」，逐步放大可依次看到主题、知识点和题目简称。点击主题查看知识点，点击知识点阅读讲解，点击旁边的小星点打开关联题目。同一道题可以出现在多个知识点旁。'],
     ['移动视角','单击空白星空回到总览。选中知识点后，悬停高亮连线可查看知识关系，点击可切换到另一端的知识点。按住左键拖动旋转，右键拖动平移，滚轮缩放。放大后仍可绕选中的主题或知识点旋转。触屏上单指旋转，双指平移或缩放。方向键旋转，按住 Shift 配合拖动或方向键可平移。逻辑图中直接拖动即可平移。按 / 搜索，按 0 复位，按 Esc 返回。'],
-    ['读懂关系','全览时，淡色细线连接课程中心、各个主题和各自的知识点。将鼠标悬停在星点上可查看知识点名称。点击主题或知识点后，可查看知识之间的联系和关联题目。逻辑图里箭头从前置知识指向后续应用，橙色虚线表示易混，紫色虚线表示相关。'],
+    ['读懂关系','选中知识点后，光点从当前星球沿可点击的连线向外移动。悬停查看关系，点击连线跳转到另一端。箭头表示先修顺序，橙色虚线表示易混，紫色虚线表示相关。关闭星尘动效后仍可点击高亮连线。'],
     ['课程范围',topics.length+' 个主题，'+points.length+' 个知识点，'+links.length+' 条关系。教学关系待教师复核。']
    ])body.append(tag('h3',title),tag('p',text));
   })

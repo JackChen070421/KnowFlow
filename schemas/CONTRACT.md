@@ -2,6 +2,8 @@
 
 决赛网站登录时可选公开批或[独立评测批](finals/evaluation.md)，默认公开批。登录后的数据范围由会话确定。教师端使用[班级授权与阶段查询](finals/teacher.md)，评测批的 H1、H2 仅用于练习复核。两批账号和日志分开存储，独立评测批仅用本机规则。
 
+决赛学生星图的 `star_progress.books` 提供[当前批次的可用教材编号](finals/teacher.schema.json#/$defs/books)。[教材链接](finals/companion.md)按会话授权读取，缺少此字段或教材时保留文字出处。独立评测批不使用公开批教材。
+
 决赛学生星图的 ranks 按全班及各主题返回本人名次、得分率和分段人数。leaders 最多五项，字段为 rank、name、self、percent。percent 是正式有效得分除以相应满分的百分数，按一位小数排名，同分并列。企业赛回放不增加他人的掌握度。
 
 决赛学生端的[学伴学习日志 v1.2](finals/companion.md)按批次和账号隔离，独立于正式数据与诊断产物。仅用于本人续学和学习建议。公开批学生主动启用模型后，服务端只通过 [llm_summary](llm/llm_summary.schema.json) 的 adviceFacts 提供去标识统计。建议只作学习参考，不能改写正式诊断。

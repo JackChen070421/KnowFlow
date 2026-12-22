@@ -5,7 +5,7 @@ from knowflow.web.evaluation import is_evaluation
 from knowflow.web.star_progress import formal_progress, star_diagnosis
 
 
-def project(data, account, display_names=None, allowed=None):
+def project(data, account, display_names=None, allowed=None, *, books=()):
     teacher = account.role == "teacher"
     rows = records(data, stage="combined", view="audit" if teacher else "latest")
     evaluation = is_evaluation(data)
@@ -57,6 +57,6 @@ def project(data, account, display_names=None, allowed=None):
         if progress is not None:
             diagnosis = star_diagnosis(data, account.student_id, with_report=True)
             result["student_report"] = diagnosis.pop("student_report")
-            progress.update(diagnosis, dataset_id=data["dataset_id"])
+            progress.update(diagnosis, dataset_id=data["dataset_id"], books=sorted(books))
             result["star_progress"] = progress
     return result

@@ -118,7 +118,7 @@ class Workspace:
     def diagnoses(self, sid, stage):
         return self.issues[stage].get(sid, [])
 
-    @cached_property
+    @property
     def books(self):
         if self.evaluation:
             return {}

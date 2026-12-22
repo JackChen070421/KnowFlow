@@ -51,6 +51,11 @@ main{height:calc(100% - var(--header));display:flex;position:relative;overflow:c
 #scene.dragging,#scene.dragging *{cursor:grabbing}
 #scene:focus-visible{box-shadow:inset 0 0 0 1px #74baff80}
 .route-hint{position:absolute;z-index:2;transform:translateX(-50%);pointer-events:none;max-width:224px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding:4px 10px;border-radius:8px;border:1px solid #92bcff50;background:#0b152bf5;color:#e2efff;box-shadow:0 3px 15px #0004;font-size:13px;line-height:20px}
+.route-guide{position:absolute;left:50%;bottom:24px;transform:translateX(-50%);display:flex;align-items:center;gap:10px;pointer-events:none;white-space:nowrap;color:#c6e7ff;font-size:12px;padding:5px 12px;border:1px solid #92bcff38;border-radius:20px;background:#0a1730e6}
+.route-guide::before{content:"";width:28px;height:10px;background:radial-gradient(circle at 23px 50%,#fff 0 1.5px,#7ae3ff 2px,transparent 5px),linear-gradient(90deg,transparent,#82d9ff) left center/23px 2px no-repeat}
+#map:has(.route-guide:not([hidden])) #tips{display:none}
+@container (max-width:639px){.route-guide{bottom:66px}}
+@container atlas (max-width:785px){main:has(#detail:not([hidden])) .route-guide{bottom:8px}}
 #labels{pointer-events:none}
 #labels button{pointer-events:auto;position:absolute;left:0;top:0;white-space:nowrap;line-height:1.2;will-change:transform}
 #labels .sun{font-size:clamp(17px,1.6vw,22px);font-weight:600;letter-spacing:.08em;color:#fff3d6;text-shadow:0 1px 5px #040818,0 0 18px #ffd69150}

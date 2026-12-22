@@ -23,6 +23,8 @@
 
 ## 个人学习报告
 
+学生的 `star_progress.books` 提供[可用教材编号列表](teacher.schema.json#/$defs/books)，只含当前批次已登记且本机可读的教材编号。星图、学习建议和星伴按课程节点的 `textbook` 和 `pdf_page` 打开 `GET /api/finals/books/{教材编号}#page={起始页}`。服务端按会话校验在册学生或有班级权限的教师。独立评测包不读取公开批教材，列表为空时沿用文字出处。教材路径、链接和文件内容不进入对话或模型请求。
+
 仅公开批和独立评测包的学生会话在 GET /api/finals 中得到 student_report。服务端从当前会话选取本人 included 记录。每次读取按正式记录与合并记录分别计算，复用任务 2 的 diagnose 和 transitions，与官方表使用同一套判据。补充作答的参与、有效条数分别标注。未纳入的补充记录不产生改判。
 
 - items 按操作键 skill 合并正式判断与补充后判断。before、after、change、counts、added_ids、action_before、action_after、materials_before、materials 沿用任务 2 字段。未参加补充作答时 after 为空。label 指待查操作，不能直接当作已发生错误。

@@ -31,7 +31,7 @@
     <select id="classroom" class="glass" aria-label="选择班级"><option value="">全部班级</option></select>
    </div>
    <div class="hud"><span id="count"></span>
-    <span id="tips"><span data-icon="pointer">左键旋转</span><span data-icon="drag">右键平移</span><span data-icon="mouse">滚轮缩放</span></span>
+    <span id="tips"><span data-icon="pointer">点击空白处复位</span><span data-icon="drag">拖动旋转</span><span data-icon="mouse">滚轮缩放</span></span>
     <div class="glass" id="zoom">
      <button id="minus" data-icon="minus" aria-label="缩小" title="缩小"></button>
      <button id="percent" title="恢复默认缩放">100%</button>
@@ -65,7 +65,7 @@
 <dialog id="guide" aria-label="使用帮助">
  <div class="row"><h2>探索班级星图</h2><button data-close>关闭</button></div>
  <h3>从班级找到学生</h3>
- <p>大节点代表班级，小节点代表学生。点班级可单独查看该班，点学生可查看个人画像。左键拖动旋转，右键拖动平移，滚轮缩放。点左上方的「学生列表」可按得分率或作答量排序。</p>
+ <p>大节点代表班级，小节点代表学生。点班级可聚焦该班，点学生可查看个人画像。其他班级的星球会稍微变暗，仍可点击切换。左键拖动旋转，右键拖动平移，滚轮缩放。点击星图空白处可恢复初始视角，退出学生或班级聚焦。点左上方的「学生列表」可按得分率或作答量排序。</p>
  <p>按 <kbd>/</kbd> 搜索姓名或编号。选中学生后还可以搜知识点或题号。图上的亮点表示有操作证据，缺少记录不能判为薄弱。</p>
  <h3>收起、返回与关闭</h3>
  <p>点星伴可收起侧边栏，再点一次继续阅读。收起时会暂停证据播放，保留选中的节点、证据分支和输入内容。点「返回」或按 <kbd>Esc</kbd> 回到上一步。点卡片右上角「×」或左上角 KnowFlow 回到全部授权班级概览。</p>

@@ -1,4 +1,5 @@
 import {starTemplate} from './star-template.mjs';
+import {readingLinks} from './textbook.mjs';
 import {createNetwork,className} from './teacher-network.mjs';
 import {
  tag,btn,box,small,pct,title,concepts,concept,chain,personalSky,statsCard,answerCard,
@@ -16,7 +17,7 @@ document.querySelectorAll('[data-icon]').forEach(el=>el.insertAdjacentHTML('afte
 $('animate').checked=!matchMedia('(prefers-reduced-motion:reduce)').matches;
 
 let roster=[],providers={},books=[],page,sky,skyStudent,request,generation=0,config={},timer,play;
-let sorting='id',days=7,networkClass,personal=false,transition;
+let sorting='id',days=7,personal=false,transition;
 const historyStack=[];
 const classroom=()=>$('classroom').value;
 const scope=()=>roster.filter(s=>!classroom()||s.classroom===classroom());
@@ -25,7 +26,7 @@ const display=id=>{
  const name=person(id)?.name;
  return !name||name===id?id:name+' · '+id;
 };
-const network=createNetwork($,n=>n.id?choose(n.id):setClass(n.cid));
+const network=createNetwork($,n=>n.id?choose(n.id):setClass(n.cid),resetClassView);
 const paragraph=s=>tag('p',s);
 const keyword=(text,fn)=>btn(text,fn,'keyword');
 let evaluation=false;
@@ -100,6 +101,11 @@ function overview(){
  $('question').value='';
  setClass('',true);
 }
+function resetClassView(){
+ // Leave focused profiles and classes, but keep comparison work and query results intact.
+ if(page?.session||(page?.kind==='home'&&page.cid&&!page.reply))setClass('');
+ network.overview();
+}
 function closeButton(){
  const close=btn('×',overview,'close-overview');
  close.title='关闭并返回全部班级概览';
@@ -108,8 +114,9 @@ function closeButton(){
 }
 function setClass(cid,reset=false){
  sidebar(true);
- if(reset){historyStack.length=0;networkClass=undefined}
+ if(reset)historyStack.length=0;
  visit({kind:'home',cid,stage:'formal'},reset);
+ if(reset)network.overview();
 }
 function switchMap(toPersonal){
  if(personal===toPersonal)return;
@@ -146,8 +153,7 @@ function syncMap(){
   sky.locate(focus);
   return
  }
- if(networkClass!==classroom()){network.set(scope(),roster);networkClass=classroom()}
- network.mark(marked||null);
+ network.mark(marked||null,classroom());
  if(s)network.focus(s.id);
  else if(marked||kind==='picker')network.overview();
  else network.focus('',classroom());
@@ -202,7 +208,9 @@ function studentRow(s){
 function renderList(){
  const oldScroll=$('roster').scrollTop;
  const list=scope().filter(s=>!page.marked||page.marked.includes(s.id)||page.kind==='picker');
- $('count').textContent=(page.marked?.length??list.length)+' / '+scope().length+' 名学生';
+ $('count').textContent=$('roster').hidden&&classroom()&&!page.marked
+  ? '本班 '+list.length+' 人 · 全图 '+roster.length+' 人'
+  : (page.marked?.length??list.length)+' / '+scope().length+' 名学生';
  if($('roster').hidden)return;
  list.sort((a,b)=>sorting==='id'?a.id.localeCompare(b.id):(b[sorting]??-1)-(a[sorting]??-1));
  const top=box('hudtitle',options([['id','按编号'],['rate','按正式得分率'],['records','按作答量']],sorting,s=>{sorting=s;renderList()},'排序'));
@@ -232,7 +240,8 @@ function select(id,stage='formal',skill='',answer=null){
  })
 }
 function openBranch(session,node,playing=false){
- visit({...node,session,node,stage:session.data.stage,playing});
+ const cid=classroom()?person(session.data.id)?.classroom||'':'';
+ visit({...node,cid,session,node,stage:session.data.stage,playing});
 }
 function branch(next,playing=false){
  const {node,session}=page;
@@ -411,9 +420,12 @@ function appendSource(id){
  const c=concept(id);
  const source=box('card',tag('strong',c.title),paragraph(c.summary),small(c.source_locator));
  if(books.includes(c.textbook)&&c.pdf_page){
-  const a=tag('a','打开教材原页 · PDF 第 '+c.pdf_page+' 页 ↗','link block');
+  const a=tag('a','教材出处 · PDF 第 '+c.pdf_page+' 页 ↗','link block');
   a.href='/api/finals/teacher/books/'+encodeURIComponent(c.textbook)+'#page='+c.pdf_page;
   a.target='_blank';a.rel='noopener';source.append(a);
+  for(const link of readingLinks(c,books)){
+   link.classList.add('link','block');source.append(link);
+  }
  }else source.append(paragraph('本机未载入对应教材，请按上方页码核对。'));
  panel.append(source)
 }
@@ -469,6 +481,7 @@ function startPicker(mode){
 function choose(id){
  sidebar(true);
  if(page.kind!=='picker')return select(id);
+ if(classroom()&&person(id)?.classroom!==classroom())return notice('当前仅对照所选班级。要跨班选择，请先切换到全部班级。');
  const {mode,a,b}=page;
  if(mode==='pair'){
   if(a===id)page.a='';
@@ -645,6 +658,7 @@ api('bootstrap').then(data=>{
   $('examplePhase').textContent='加入日常练习后谁有变化？';
  }
  books=data.books||[];roster=data.students;providers=data.providers;
+ network.set(roster);
  for(const id of [...new Set(roster.map(s=>s.classroom))].sort())$('classroom').add(new Option(className(id),id));
  for(const [key,p] of Object.entries(providers))$('provider').add(new Option(p.label,key));
  $('provider').onchange();setClass('');

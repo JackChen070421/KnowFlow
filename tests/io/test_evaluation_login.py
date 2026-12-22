@@ -144,6 +144,9 @@ def test_login_isolation(datasets, tmp_path):
         assert call("/api/session", other)["dataset_id"] == finals.EVAL
         student = call("/api/finals", other)
         assert student["star_progress"]["dataset_id"] == finals.EVAL
+        assert student["star_progress"]["books"] == []
+        call("/api/finals/books/B05", status=401)
+        call("/api/finals/books/B05?dataset_id=finals-public", other, status=404)
         assert student["student_report"]["supplement_count"] == 1
         assert student["student_report"]["supplement_total"] == 2
         assert "D99" not in str(student) and "private-file" not in str(student)

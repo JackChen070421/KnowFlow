@@ -73,6 +73,8 @@ def test_role_and_scope(workspace, tmp_path, monkeypatch):
         [
             dict(material_id="B90", kind="textbook", source="sample.pdf"),
             dict(material_id="B91", kind="textbook", source="../../private.pdf"),
+            dict(material_id="B92", kind="textbook", source="missing.pdf"),
+            dict(material_id="C90", kind="card", source="sample.pdf"),
         ]
     )
     monkeypatch.setattr(server, "Journal", lambda _: book)
@@ -80,7 +82,7 @@ def test_role_and_scope(workspace, tmp_path, monkeypatch):
     thread = threading.Thread(target=app.serve_forever, daemon=True)
     thread.start()
 
-    def request(name, endpoint="bootstrap", payload=None):
+    def request(name, endpoint="bootstrap", payload=None, *, teacher=True):
         token = auth.new_session(
             Account(
                 name,
@@ -95,7 +97,7 @@ def test_role_and_scope(workspace, tmp_path, monkeypatch):
             "X-KnowFlow-Teacher": "1",
             "Content-Type": "application/json",
         }
-        path = "/api/finals" + ("/teacher/" + endpoint if endpoint else "")
+        path = "/api/finals" + (("/teacher/" if teacher else "/") + endpoint if endpoint else "")
         client.request(
             "POST" if payload is not None else "GET",
             path,
@@ -118,6 +120,18 @@ def test_role_and_scope(workspace, tmp_path, monkeypatch):
         assert request("teacher", "books/B90") == (200, b"%PDF-test")
         assert request("teacher", "books/B91")[0] == 404
         assert request("teacher", "books/../sample.pdf")[0] == 404
+        page = request("D01", "")[1]
+        books = page["star_progress"]["books"]
+        validate(books, teacher_workspace.REQUEST.schema["$defs"]["books"])
+        assert books == ["B90"] and "sample.pdf" not in str(page)
+        for name in ("D01", "teacher"):
+            assert request(name, "books/B90", teacher=False) == (200, b"%PDF-test")
+        assert request("other", "books/B90", teacher=False)[0] == 403
+        for mid in ("B91", "B92", "C90", "../sample.pdf"):
+            assert request("D01", "books/" + mid, teacher=False)[0] == 404
+        (raw / "sample.pdf").unlink()
+        assert request("D01", "books/B90", teacher=False)[0] == 404
+        assert request("D01", "")[1]["star_progress"]["books"] == []
         assert request("teacher", "groups", {})[0] == 200
         assert request("other")[0] == 403
         status, bootstrap = request("teacher")

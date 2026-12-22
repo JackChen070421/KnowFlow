@@ -27,6 +27,8 @@ main{display:grid;grid-template-columns:minmax(0,1fr) clamp(345px,28vw,400px);he
 body.wide main{grid-template-columns:minmax(0,1fr) clamp(405px,36vw,525px)}
 #map{position:relative;min-width:0;overflow:hidden;background:radial-gradient(ellipse at 52% 65%,#121d40aa,transparent 70%),radial-gradient(ellipse at 77% 35%,#271c4c8c,transparent 55%),#050a19}
 #network,#space,#edges,#stars,#star-host,#roster{position:absolute;inset:0;width:100%;height:100%;overflow:hidden}
+/* Keep the map measurable for resize and focus while removing its hit targets from the list. */
+#network:has(> #roster:not([hidden])) > :is(#space,#edges,#stars){visibility:hidden}
 #stars{touch-action:none;cursor:grab;user-select:none}
 #stars.dragging,#stars.dragging .orb{cursor:grabbing}
 #stars.dragging .orb{pointer-events:none}
@@ -55,6 +57,7 @@ body.wide main{grid-template-columns:minmax(0,1fr) clamp(405px,36vw,525px)}
 .orb:after{content:"";position:absolute;inset:-9px;border-radius:50%}
 .orb span{position:absolute;left:50%;top:calc(100% + 5px);transform:translateX(-50%);padding:1px 5px;line-height:1.5;font-size:12px;white-space:nowrap;color:#c3d3eb;text-shadow:0 0 6px #020615,0 1px 3px #010516;max-width:112px;overflow:hidden;text-overflow:ellipsis}
 .sun span{font-size:15px;font-weight:600;color:#eff5ff;top:calc(100% + 10px)}
+.orb.context{opacity:.62}
 .orb.faded{opacity:.34}
 .orb:is(.highlight,.active,:hover,:focus-visible){outline:1px solid var(--tint);outline-offset:5px;z-index:2;opacity:1}
 .orb:is(.highlight,.active){outline-color:var(--mint)}

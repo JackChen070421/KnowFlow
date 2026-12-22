@@ -64,6 +64,7 @@ article{padding:24px clamp(20px,2vw,32px) 30px}
 details{border-top:1px solid var(--rule);padding-top:7px;margin-top:3px}
 summary,.link{color:var(--ice);font-size:14px;font-weight:600;padding:2px 0}
 .link{text-align:left;justify-self:start}
+.textbook{color:var(--ice);font-size:14px;text-underline-offset:3px}
 .work{display:grid;gap:6px;margin-top:8px;padding:14px;background:#0a1528;border-radius:10px}
 .work p{white-space:pre-wrap}
 .highlight,.marked{color:#ffd4ab}

@@ -1,6 +1,7 @@
 import {createGrowth} from './star-growth.mjs';
 import {createPlanets} from './star-planets.mjs';
 import {exercises} from './star-practice.mjs';
+import {chapterLinks,readingLinks,textbookLink} from './textbook.mjs';
 
 // The same canvas handles finals and replay. Only the student projection is passed here.
 const pct=value=>value==null?'—':value+'%';
@@ -237,6 +238,8 @@ export function studentStars(source,showGrowth=false){
    if(!active)return;
    const value=results.get(active);
    const text=tag('span',metric+' '+pct(value.percent)+' · '+value.count+' 条证据');
+   const book=textbookLink(index[active.id],source.books);
+   if(book)text.append(book);
    const test=button(passed.has(active.id)?'回看小测':'随堂小测',()=>quiz(active));
    test.disabled=!exercises[active.id];
    $('mine').replaceChildren(text,test);
@@ -309,6 +312,9 @@ export function studentStars(source,showGrowth=false){
    if(!growth||!item)return null;
    return item.earned===item.possible?'#70f4c2':'#ffb36e'
   }
-  return {planets,lit,caption,update,closeDrawer,ready,growth,satellite};
+  return {planets,lit,caption,update,closeDrawer,ready,growth,satellite,
+   chapters:nodes=>chapterLinks(nodes,source.books),
+   readings:node=>readingLinks(node,source.books)
+  };
  }
 }

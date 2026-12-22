@@ -99,5 +99,6 @@ aside[data-page=profile]{width:min(620px,100vw - 36px)}
 .sources summary{cursor:pointer;width:fit-content}
 .sources summary:hover{color:var(--ice)}
 .sources p{white-space:pre-line;margin-top:6px}
+.sources .textbook{display:inline-block;color:var(--ice);font-size:13px;text-underline-offset:3px;padding:4px 0;margin-right:12px}
 .reveal .answer{color:#bde6ff;font-size:13px}
 .actions button[aria-expanded=true]{color:white;border-color:#92caff8c;background:#36649650}

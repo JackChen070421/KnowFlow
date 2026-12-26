@@ -78,6 +78,10 @@ def test_bundled_demo_without_originals(tmp_path, monkeypatch):
                 assert preview == page and chart["supplement_count"] > 0
                 journal = request("/api/finals/companion", cookie=student, viewer=sid)
                 assert journal["style"]
+            if sid == "DEMO02":
+                assert any(
+                    item["skill"] == "flip" and item["change"] == "改判" for item in chart["items"]
+                )
     finally:
         server.shutdown()
         thread.join(timeout=5)

@@ -4,13 +4,31 @@ import {readFileSync} from 'node:fs';
 import {runInNewContext} from 'node:vm';
 import {makeTopics,logicRanks,captionLevel,rotateCamera,projectPoint} from '../../src/knowflow/web/static/star-geometry.mjs';
 import {finalsCourse} from '../../src/knowflow/web/static/star-curriculum.mjs';
+import {chapterLinks,readingLinks,textbookLink} from '../../src/knowflow/web/static/textbook.mjs';
 import {pointResult,indicatorIssues} from '../../src/knowflow/web/static/star-student.mjs';
 import {worldFrame} from '../../src/knowflow/web/static/star-life.mjs';
 import {ecology,traceRoots} from '../../src/knowflow/web/static/star-growth.mjs';
-import {createMapLabels,placeQuestionCaption,relationTarget,relationHint,relationGroups,appendRelationSummary} from '../../src/knowflow/web/static/star-labels.mjs';
+import {createMapLabels,placeQuestionCaption,relationPoint,relationTarget,relationHint,relationGroups,appendRelationSummary} from '../../src/knowflow/web/static/star-labels.mjs';
 import {exercises} from '../../src/knowflow/web/static/star-practice.mjs';
 
 const graph=finalsCourse().curriculum_graph;
+test('textbook links start at each concept’s PDF page and require a local book',()=>{
+ const books=['B02','B05','B06','B07'];
+ for(const node of graph.nodes){
+  const [id]=node.source_locator.split(' ');
+  const [,page]=node.source_locator.match(/PDF(\d+)/);
+  const link=textbookLink(node,books,()=>({}));
+  assert.equal(link.textContent,'教材出处 · PDF 第 '+page+' 页 ↗');
+  assert.equal(link.href,'/api/finals/books/'+id+'#page='+page);
+  assert.equal(link.target,'_blank');
+  assert.equal(link.rel,'noopener');
+  assert.equal(textbookLink(node,books.filter(b=>b!==id)),null);
+ }
+ for(const pdf_page of [0,-1,1.5,undefined,'1#page=3']){
+  assert.equal(textbookLink({...graph.nodes[0],pdf_page},books),null);
+ }
+ assert.equal(textbookLink(graph.nodes[0]),null);
+});
 test('finals scoring points and reverse links follow the diagnosis curriculum',()=>{
  const {steps}=JSON.parse(readFileSync(new URL('../../knowledge/finals_curriculum.json',import.meta.url)));
  assert.deepEqual(Object.fromEntries(graph.steps.map(s=>[s.step_id,s.step_indicators])),steps);
@@ -75,6 +93,21 @@ test('sky hit testing follows the visible curve in either direction, including o
  assert.equal(relationTarget(routes,c,{x:250,y:78}),null);
  assert.equal(relationTarget([],a,{x:250,y:78}),null);
  assert.equal(relationTarget([{a,b:a,mid:a}],a,a),null);
+});
+
+test('light travels outward on the clickable curve even from the target of a prerequisite',()=>{
+ const a={x:80,y:30},b={x:680,y:30};
+ const route={a,b,mid:{x:380,y:114},kind:'prerequisite'};
+ for(const [start,end] of [[a,b],[b,a]]){
+  assert.deepEqual(relationPoint(route,start,0),start);
+  assert.deepEqual(relationPoint(route,start,1),end);
+  assert.deepEqual(relationPoint(route,start,.5),{x:380,y:72});
+  for(const t of [.1,.35,.7,.95]){
+   const dot=relationPoint(route,start,t);
+   assert.equal(relationTarget([route],start,dot,.01),end);
+   assert.ok(Math.abs((dot.x-start.x)/(end.x-start.x)-t)<1e-6);
+  }
+ }
 });
 
 test('nearby sky links resolve to the closest stroke, independent of drawing order',()=>{
@@ -170,6 +203,23 @@ test('finals projection uses only supplied question text and never imports attem
 });
 
 const byId=Object.fromEntries(graph.nodes.map(n=>[n.node_id,n]));
+test('section shortcuts use the first PDF page and further reading follows the selected concept',()=>{
+ const create=()=>({});
+ const pages=links=>links.map(a=>a.href.split('#page=')[1]).map(Number);
+ const rational=graph.nodes.filter(n=>n.textbook==='B07');
+ const books=['B02','B05','B06','B07'];
+ assert.equal(chapterLinks(graph.nodes,books,create).length,18);
+ assert.equal(graph.nodes.flatMap(n=>readingLinks(n,books,create)).length,15);
+ assert.deepEqual(pages(chapterLinks(rational,['B07'],create)),[2,15,28]);
+ assert.deepEqual(chapterLinks(rational,[]),[]);
+ assert.deepEqual(rational.map(node=>pages(readingLinks(node,['B07'],create))),
+  [[4,6],[8],[10],[16,18],[21,22],[29],[23,37]]);
+ for(const [id,book,expected] of [['C-007','B05',[36,38]],['C-019','B02',[7,19]]]){
+  assert.deepEqual(pages(readingLinks(byId[id],[book],create)),expected);
+  assert.deepEqual(readingLinks(byId[id],[]),[]);
+ }
+ assert.deepEqual(pages(chapterLinks(graph.nodes,['B06'],create)),[2,11,24,41,44,48,54]);
+});
 test('opposite-number comparisons count only toward inequality properties',()=>{
  const path={record:'a',question:'Q042',target:'T03I1'};
  const stage={negate:{root:'T03I1',ids:['a'],category:'待核实',paths:[path]}};

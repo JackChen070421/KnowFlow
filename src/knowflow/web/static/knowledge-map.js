@@ -99,7 +99,7 @@ function bindMap(container,root,kb,openKnowledge,profile,training){
  function appendSources(src,n,el){
   const url=materialById.get(n.material_id||n.textbook)?.document_url;
   if(url){
-   const a=el('a','打开教材 · PDF 第 '+n.pdf_page+' 页 ↗','pdf');
+   const a=el('a','教材出处 · PDF 第 '+n.pdf_page+' 页 ↗','pdf');
    a.href=url+'#page='+n.pdf_page;a.target='_blank';a.rel='noopener';src.append(a);
   }
   if(!openKnowledge)return;

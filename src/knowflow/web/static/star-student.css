@@ -17,6 +17,9 @@
 #news strong{font-weight:550}
 #catalog b:after{content:attr(data-score);margin-left:9px;font-size:12px;color:#a8b9d6}
 #catalog .lit b:after{color:var(--c)}
+#catalog .row{margin:0 0 14px;color:var(--soft);font-size:13px}
+.row a.textbook{text-decoration:none}
+.row a.textbook:is(:hover,:focus-visible){background:#a3c9ff22;text-decoration:underline;text-underline-offset:3px}
 #board{width:var(--side);flex:none;z-index:2;position:relative;border-left:1px solid #aec9ff24}
 #board{background:radial-gradient(ellipse 104% 38% at 29% 0,#18305285,transparent),linear-gradient(158deg,#0c162b,#0a1123 62%,#080e1f);display:flex;flex-direction:column;overflow-y:auto;overscroll-behavior:contain}
 #progress{position:relative;padding:clamp(16px,3vh,36px) var(--sides) clamp(16px,3vh,36px);border-bottom:1px solid #b4d6ff21}
@@ -153,6 +156,9 @@
 #mine:has(.growth-open){gap:6px;flex-wrap:wrap}
 #mine:has(.growth-open) button:not(.growth-open){padding:4px 8px;margin:0}
 #mine:has(.growth-open)>span{flex:1 0 100%;color:#b7cde5}
+#mine>span:has(.textbook){display:flex;align-items:center;flex-wrap:wrap;gap:4px 10px;justify-content:space-between}
+#mine .textbook{color:var(--ice);text-underline-offset:3px;padding:3px 0}
+#mine .textbook:hover{color:white}
 #scaleKey:has(span:nth-child(5)){gap:12px}
 #scaleKey:has(span:nth-child(5)) i{width:8px;height:8px;border:1px solid #8695b8;background:#455479}
 #scaleKey:has(span:nth-child(5)) span:nth-child(2) i{background:#dc8b49;border-color:#ffb870}

@@ -1,4 +1,5 @@
 import {isExtra,savedAdvice,changeNote,diagnosisReason,names,practice,practiceSteps,targets,taskNames,verdicts} from './report-core.mjs';
+import {readingLinks,textbookLink} from './textbook.mjs';
 
 const tone=status=>({'持续存在':'warm','已改正':'green','未发现问题':'green','待核实':'gold','偶发':'blue'}[status]||'muted');
 function el(tag,cls='',text=''){
@@ -226,7 +227,10 @@ export function mountReport(doc,questions,progress,readHistory){
    dialog.close();window.dispatchEvent(new Event('kf-collapse'));
    window.dispatchEvent(new CustomEvent('kf-locate',{detail:i.node.node_id}));
   },'link');
-  box.append(line(el('small','',i.node.source_locator),jump));
+  const book=textbookLink(i.node,progress.books);
+  const actions=line(jump);
+  if(book)actions.prepend(book,...readingLinks(i.node,progress.books));
+  box.append(line(el('small','',i.node.source_locator),actions));
  }
  function recordContent(e){
   const {row:r,trace:t}=e;

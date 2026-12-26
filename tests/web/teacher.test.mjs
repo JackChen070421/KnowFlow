@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {className,layout,reframe,overviewAxes,dragView} from '../../src/knowflow/web/static/teacher-network.mjs';
+import {className,layout,focusView,overviewAxes,dragView,networkTap} from '../../src/knowflow/web/static/teacher-network.mjs';
 import {projectPoint,zoomCamera,wheelFactor,flightView,restTilt,rotateCamera} from '../../src/knowflow/web/static/star-geometry.mjs';
 import {chain,concept,pct,summarize,matchingIds,readings,addBranch,comparisonGroups,comparisonPair} from '../../src/knowflow/web/static/teacher-evidence.mjs';
 
@@ -17,6 +17,21 @@ test('Every student has one stable position independent of score and missing evi
 
 const near=(a,b)=>assert.ok(Math.abs(a-b)<1e-9,`${a} != ${b}`);
 const camera={x:.23,y:-.17,k:1.4,az:.4,tilt:restTilt};
+
+test('A background tap resets the class map without treating a drag or a node click as a reset',()=>{
+ const start={x:20,y:30,button:null,pan:false,drag:false};
+ const up={type:'pointerup',button:0};
+ const end={x:21,y:31};
+ assert.equal(networkTap(start,up,end),'background');
+ assert.equal(networkTap({...start,button:{}},up,end),'node');
+ assert.equal(networkTap({...start,drag:true},up,end),null);
+ assert.equal(networkTap({...start,pan:true},up,end),null);
+ assert.equal(networkTap(start,up,{x:23,y:34}),null);
+ assert.equal(networkTap(start,{...up,button:2},end),null);
+ for(const type of ['pointercancel','lostpointercapture']){
+  assert.equal(networkTap(start,{...up,type},end),null);
+ }
+});
 
 test('Rotating a two-class overview keeps both clusters inside the available frame',()=>{
  const students=Array.from({length:40},(_,i)=>({id:'X'+i,classroom:i<20?'a':'b'}));
@@ -79,25 +94,30 @@ test('Wheel and pinch keep the projected point under the pointer or moving midpo
  }
 });
 
-test('Class filtering preserves planet identity and position at the start of a flight',()=>{
- const list=[{id:'a',classroom:'FC01'},{id:'b',classroom:'FC02'}];
- const planet=rows=>{
-  const n=layout(rows,960,620,['FC01','FC02']).find(n=>n.kind==='class'&&n.cid==='FC02');
-  return {...n,pos:[n.x/620,n.y/620,0]};
- };
- const a=planet(list),b=planet(list.slice(1));
- assert.equal(className(b.cid),'七年级（2）班');
- assert.equal(a.color,b.color);
- for(const [before,after] of [[a,b],[b,a]]){
-  const from={rx:800,ry:512},to={rx:777,ry:497};
-  const start=reframe(camera,before,after,from,to),old=projectPoint(camera,before.pos);
-  const center=projectPoint({...camera,x:0,y:0},after.pos);
-  const end={...camera,x:center.x,y:center.y,k:1.7};
-  for(const s of [0,.25,.5,.75,1]){
-   const view=flightView(start,end,s),p=projectPoint(view,after.pos);
-   near(p.x*view.k*to.rx,old.x*camera.k*from.rx*(1-s));
-   near(p.y*view.k*to.ry,old.y*camera.k*from.ry*(1-s));
+test('Class and student focus keep the whole authorized network in the frame throughout the flight',()=>{
+ assert.equal(className('FC02'),'七年级（2）班');
+ for(const [w,h,count] of [[960,620,40],[540,668,40],[340,210,80],[1230,670,80]]){
+  const students=Array.from({length:count},(_,i)=>({id:'X'+i,classroom:'c'+Math.floor(i/20)}));
+  const nodes=layout(students,w,h).map(n=>({...n,pos:[n.x/w,n.y/h,(n.depth||0)/Math.sqrt(w*h)]}));
+  const axes=overviewAxes(nodes,w,h);
+  const original=structuredClone(nodes);
+  for(const az of [0,1.3]){
+   let start={x:0,y:0,k:1,az,tilt:Math.PI/4};
+   for(const target of [nodes[0],nodes[1],nodes[21],nodes.at(-1)]){
+    const end=focusView(start,nodes,target,axes,w,h);
+    assert.ok(end.k>1&&end.k<=1.7);
+    for(const s of [0,.5,1]){
+     const view=flightView(start,end,s);
+     for(const n of nodes){
+      const p=projectPoint(view,n.pos);
+      assert.ok(Math.abs(p.x*view.k*axes.rx)<=w/2+1e-6);
+      assert.ok(Math.abs(p.y*view.k*axes.ry)<=h/2+1e-6);
+     }
+    }
+    start=end;
+   }
   }
+  assert.deepEqual(nodes,original);
  }
 });
 

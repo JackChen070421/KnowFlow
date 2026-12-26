@@ -19,6 +19,11 @@
     "key": {"type":"string","maxLength":256}
   },
   "$defs": {
+    "books": {
+      "description": "Local textbook IDs for teacher bootstrap and student star_progress",
+      "type": "array", "uniqueItems": true,
+      "items": {"type": "string", "minLength": 1}
+    },
     "dataset_id": {"enum": ["finals-public", "finals-eval"]},
     "evaluation_node": {"enum": ["H1", "N01", "H2", "N02"]},
     "evaluation_frequency": {"enum": ["多次出现", "偶尔出现", "记录不足"]},

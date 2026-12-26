@@ -1,5 +1,6 @@
 import {studyReply,reportLink,practice,targets} from './report-core.mjs';
 import {openReport} from './student-report.mjs';
+import {readingLinks,textbookLink} from './textbook.mjs';
 import {checks,practiceFor} from './companion-practice.mjs';
 import {drawProfile,drawTree} from './stellar-profile.mjs';
 import {mathReply,topics, concepts, relatedTo, prepareReply, evidenceFor, visibleCards, lineage, quizState, topicFor, suggestion, plan, memoryLine, classify, resumePoint} from './companion-core.mjs';
@@ -281,7 +282,10 @@ export function mount(progress,rows=[],report=null){
       '此前没有该知识点的星伴记录。建议可作为尝试，不计入正式诊断。'));
     }
     if(evidence)disclosure.append(tag('p',evidence));
-    disclosure.append(tag('p',topics[last.topic].source_locator));
+    const node=topics[last.topic];
+    disclosure.append(tag('p',node.source_locator));
+    const book=textbookLink(node,progress.books);
+    if(book)disclosure.append(book,...readingLinks(node,progress.books));
     card.append(disclosure);
    }
    if(learning){

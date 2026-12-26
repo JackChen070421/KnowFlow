@@ -60,6 +60,7 @@ ASSETS = {
     "/star-curriculum.mjs": "text/javascript",
     "/star-template.mjs": "text/javascript",
     "/star-student.mjs": "text/javascript",
+    "/textbook.mjs": "text/javascript",
     "/star-planets.mjs": "text/javascript",
     "/star-life.mjs": "text/javascript",
     "/star-growth.mjs": "text/javascript",
@@ -561,15 +562,26 @@ def create_server(
                 return
             if finals:
                 workspace = self.batch.workspace
-                if path.startswith("/api/finals/teacher/books/"):
-                    if not workspace or account.role != "teacher" or not workspace.allowed(account):
-                        self.json({"error": "仅限授权教师。"}, 403)
+                teacher_books = "/api/finals/teacher/books/"
+                shared_books = "/api/finals/books/"
+                if path.startswith((teacher_books, shared_books)):
+                    shared = path.startswith(shared_books)
+                    if not workspace or not (
+                        (shared and account.role == "student" and account.student_id in workspace.roster)
+                        or (account.role == "teacher" and workspace.allowed(account))
+                    ):
+                        self.json({"error": "没有教材访问权限。"}, 403)
                         return
-                    book = workspace.books.get(path.removeprefix("/api/finals/teacher/books/"))
-                    if not book or not book.is_file():
+                    mid = path.removeprefix(shared_books if shared else teacher_books)
+                    book = workspace.books.get(mid)
+                    try:
+                        pdf = book.read_bytes() if book else None
+                    except OSError:
+                        pdf = None
+                    if not pdf:
                         self.json({"error": "当前批次没有对应教材。"}, 404)
                         return
-                    self.respond(book.read_bytes(), "application/pdf")
+                    self.respond(pdf, "application/pdf")
                 elif path == "/api/finals/teacher/bootstrap":
                     self.teacher_request(account, "bootstrap", {})
                 elif path == "/api/finals":
@@ -581,7 +593,8 @@ def create_server(
                             self.json({"error": "没有已授权班级。"}, 403)
                             return
                     names = self.batch.auth.student_display_names() if account.role == "student" and self.batch.auth else {}
-                    self.json(project(self.batch.data, account, names, allowed))
+                    books = workspace.books if workspace and account.role == "student" else ()
+                    self.json(project(self.batch.data, account, names, allowed, books=books))
                 elif path == "/api/finals/companion":
                     self.companion(account)
                 else:

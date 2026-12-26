@@ -7,7 +7,7 @@ const colors=['#54c6ff','#b28aff','#ffac70','#48e5c1'];
 const home=()=>({x:0,y:0,tilt:Math.PI/4,az:0,k:1});
 export const className=id=>/^[FG]C\d+$/.test(id)?`七年级（${Number(id.slice(2))}）班`:id;
 
-export function layout(students,width,height,classes){
+export function layout(students,width,height){
  const groups=[...new Set(students.map(s=>s.classroom))].sort();
  if(!groups.length)return [];
  const vertical=height>width, result=[],pair=groups.length===2;
@@ -21,7 +21,7 @@ export function layout(students,width,height,classes){
   const offset=pair?(i===0?-1:1):0;
   const x=cellW*(i%cols-(count-1)/2)+(vertical?offset*Math.min(width*.095,(cellW-2*rx)*.36):0);
   const y=cellH*(row-(rows-1)/2)+(vertical?0:offset*Math.min(height*.095,(cellH-2*ry)*.36));
-  const index=(classes||groups).indexOf(cid)%colors.length;
+  const index=i%colors.length;
   result.push({cid,x,y,kind:'class',index,size,name:className(cid),color:colors[index]});
   const group=students.filter(s=>s.classroom===cid);
   // Golden-angle spacing leaves room for the planet without concentric rows.
@@ -61,23 +61,36 @@ export function dragView(start,pivot,dx,dy,pan,{rx,ry}){
  return rotateCamera(start,pivot,-dx*.005,dy*.0045);
 }
 
-// Keep the shared planet in place when filtering changes the layout scale.
-export function reframe(view,previous,next,from,to){
- const old=projection(view)(previous.pos);
- const current=projection({...view,x:0,y:0})(next.pos);
- const ratio=next.size*current.d/(previous.size*old.d);
- return {...view,k:view.k/ratio,
-  x:current.x-old.x*ratio*(from.rx/to.rx),y:current.y-old.y*ratio*(from.ry/to.ry)};
+// Move the camera within the fixed network. Reserve some room to pan toward
+// the selection, even when the opposite class is near the viewport edge.
+export function focusView(view,nodes,target,{rx,ry},width,height){
+ const project=projection({...view,x:0,y:0});
+ const points=nodes.map(n=>project(n.pos)),focus=project(target.pos);
+ const xs=points.map(p=>p.x),ys=points.map(p=>p.y);
+ const left=Math.min(...xs),right=Math.max(...xs),top=Math.min(...ys),bottom=Math.max(...ys);
+ const w=width/rx,h=height/ry;
+ const fit=Math.min(w/(right-left||1),h/(bottom-top||1));
+ const k=Math.min(target.id?1.7:1.5,1+(fit-1)*(target.id ? .94 : .78));
+ const x=Math.max(right-w/(2*k),Math.min(left+w/(2*k),focus.x));
+ const y=Math.max(bottom-h/(2*k),Math.min(top+h/(2*k),focus.y));
+ return {...view,x,y,k};
 }
 
-export function createNetwork(el,choose){
+export function networkTap(press,event,pt){
+ if(press.drag||event.type!=='pointerup'||event.button!==0||
+    Math.hypot(pt.x-press.x,pt.y-press.y)>=5)return null;
+ if(press.button)return 'node';
+ return press.pan?null:'background';
+}
+
+export function createNetwork(el,choose,onBackground){
  const host=el('stars'),space=el('space'),lines=el('edges'),ctx=lines.getContext('2d');
  const background=createBackdrop(space),globe=createGlobePainter(rgba);
- let students=[],classes=[],nodes=[],view=home(),selected='',matches=null,frame;
- let width,height,cy,dpr,axes,paintFrame=0,focusClass='',origin=null;
+ let students=[],nodes=[],view=home(),selected='',matches=null,frame;
+ let width,height,frameWidth,frameHeight,cy,dpr,axes,paintFrame=0,focusClass='',scopeClass='',origin=null;
  const small=()=>width<610||height<400;
  const target=()=>nodes.find(n=>selected?n.id===selected:!n.id&&n.cid===focusClass);
- const centered=n=>projection({...view,x:0,y:0})(n.pos);
+ const focused=n=>focusView(view,nodes,n,axes,frameWidth,frameHeight);
  const reset=()=>({...home(),az:Math.round(view.az/(2*Math.PI))*2*Math.PI});
  function resize(rebuild=false){
   const w=host.clientWidth,h=host.clientHeight,d=Math.min(2,window.devicePixelRatio||1);
@@ -90,12 +103,12 @@ export function createNetwork(el,choose){
    }
   }else if(!rebuild)return;
   // A resize during a flight must not freeze its intermediate camera.
-  if(frame){cancelAnimationFrame(frame);frame=0;view={...reset(),k:selected?1.7:1}}
-  const frameWidth=Math.max(80,w-(w<450?40:70));
-  const frameHeight=Math.max(80,h-(h<400?106:154));
+  if(frame){cancelAnimationFrame(frame);frame=0;if(!target())view=reset()}
+  frameWidth=Math.max(80,w-(w<450?40:70));
+  frameHeight=Math.max(80,h-(h<400?106:154));
   const scale=Math.sqrt(frameWidth*frameHeight);
-  const next=layout(students,frameWidth,frameHeight,classes);
-  const children=[],previous=nodes;
+  const next=layout(students,frameWidth,frameHeight);
+  const children=[];
   ctx.font='12px "Segoe UI","Microsoft YaHei",sans-serif';
   nodes=next.map(n=>{
    const main=!n.id;
@@ -110,19 +123,11 @@ export function createNetwork(el,choose){
    const labelWidth=main?112:Math.min(112,ctx.measureText(n.name).width+12);
    return {...n,btn,pos,dust,labelWidth};
   });
-  const priorAxes=axes;
   axes=overviewAxes(nodes,frameWidth,frameHeight);
   host.replaceChildren(...children);
   const focus=target();
-  if(rebuild){
-   const old=previous.find(a=>!a.id&&nodes.some(b=>!b.id&&a.cid===b.cid));
-   const next=old&&nodes.find(b=>!b.id&&b.cid===old.cid);
-   view=old?reframe(view,old,next,priorAxes,axes):home();
-  }else if(focus){
-   const {x,y}=centered(focus);
-   view={...view,x,y};
-  }
-  if(!rebuild)paint();
+  if(focus)view=focused(focus);
+  paint();
  }
  function placeNames(labels,boxes){
   const margin=height<400?40:64,dragging=host.classList.contains('dragging');
@@ -171,33 +176,38 @@ export function createNetwork(el,choose){
   background(view,{W:width,H:height,...axes,dpr});
   ctx.clearRect(0,0,width,height);
   const project=projection(view);
+  const currentClass=target()?.cid||scopeClass;
   const centers=new Map(),labels=[],boxes=[],compact=(width<440||height<400)&&view.k<1.5;
   const factor=Math.min(1.22,Math.max(.78,view.k**.22));
   for(const n of nodes){
    const p=project(n.pos),x=width/2+p.x*ux,y=cy+p.y*uy;
    const match=matches?.includes(n.id),active=n.id===selected||(!n.id&&n.cid===focusClass);
+   const outside=!!currentClass&&n.cid!==currentClass;
    const faded=!!(n.id&&!active&&matches&&!match);
-   const r=(n.id?(small()?3.2:4.5):Math.min(26,n.size*.065))*factor*p.d;
+   const r=(n.id?(small()?3.2:4.5):Math.min(26,n.size*.065))*factor*p.d*(active?1.3:1);
    const b=n.btn;
    b.style.transform='translate('+(x-r)+'px,'+(y-r)+'px)';
    b.style.setProperty('--radius',r+'px');
    b.setAttribute('aria-pressed',String(active));
    b.classList.toggle('highlight',!!match);b.classList.toggle('active',active);
    b.classList.toggle('faded',faded);
+   b.classList.toggle('context',outside);
    const priority=!n.id?3:active?2:match?1:0;
    boxes.push({l:x-r-1,r:x+r+1,t:y-r-1,b:y+r+1});
    if(priority||(!compact&&view.k>=.9))labels.push({n,x,y,r,priority});
    else b.classList.add('compact');
    if(!n.id){
     const span=n.size*.44*view.k;
-    centers.set(n.cid,{x,y,r,n});
+    centers.set(n.cid,{x,y,r,n,outside});
     ctx.globalCompositeOperation='lighter';
+    const brightness=outside ? .45 : 1;
+    ctx.globalAlpha=brightness;
     haze(ctx,x,y,span,n.color,.14,.88);
     haze(ctx,x,y,span*.52,n.color,.10,.56,n.index%2?.28:-.41);
     for(const d of n.dust){
      const pt=project(d.xy),u=width/2+pt.x*ux,v=cy+pt.y*uy;
      if(u<0||v<0||u>width||v>height)continue;
-     ctx.globalAlpha=d.alpha;ctx.fillStyle=d.white?'#d8e6ff':n.color;
+     ctx.globalAlpha=d.alpha*brightness;ctx.fillStyle=d.white?'#d8e6ff':n.color;
      ctx.fillRect(u,v,d.size,d.size)
     }
     ctx.globalAlpha=1;ctx.globalCompositeOperation='source-over';
@@ -208,15 +218,17 @@ export function createNetwork(el,choose){
     ctx.lineWidth=active||match?1.15:.72;
     ctx.beginPath();ctx.moveTo(c.x,c.y);
     ctx.quadraticCurveTo(c.x+dx*.5+dy*.12,c.y+dy*.5-dx*.12,x,y);ctx.stroke();
-    ctx.globalAlpha=faded?.23:1;
+    ctx.globalAlpha=faded ? .23 : outside ? .56 : 1;
     star(ctx,x,y,r,color,true);
     ctx.globalAlpha=1;
    }
   }
-  for(const {x,y,r,n} of centers.values()){
+  for(const {x,y,r,n,outside} of centers.values()){
+   ctx.globalAlpha=outside ? .66 : 1;
    haze(ctx,x,y,r*3.25,n.color,.32);
    globe(ctx,x,y,r,n.index,n.color,(n.index===1?-.36:.28)+.23*Math.sin(view.az));
   }
+  ctx.globalAlpha=1;
   placeNames(labels,boxes);
   el('percent').textContent=Math.round(view.k*100)+'%';
   el('minus').disabled=view.k<=.33;el('plus').disabled=view.k>=6;
@@ -289,30 +301,26 @@ export function createNetwork(el,choose){
    return
   }
   host.classList.remove('dragging');
-  const pt=local(e);
-  const hit=!press.drag&&e.type==='pointerup'&&e.button===0&&Math.hypot(pt.x-press.x,pt.y-press.y)<5&&press.button;
+  const tap=networkTap(press,e,local(e)),button=press.button;
   if(press.drag)paint();
   press=null;
-  if(hit)hit.click()
+  if(tap==='node')button.click();
+  else if(tap==='background')onBackground()
  }
  host.onpointerup=host.onpointercancel=host.onlostpointercapture=release;
  new ResizeObserver(()=>resize()).observe(host);
  return {
-  set(list,roster){
-   classes=[...new Set(roster.map(s=>s.classroom))].sort();
-   students=list;origin=null;selected=focusClass='';matches=null;resize(true)
-  },
-  mark(ids){matches=ids;paint()},
+  set(roster){students=roster;resize(true)},
+  mark(ids,cid){matches=ids;scopeClass=cid;paint()},
   overview(){selected=focusClass='';origin=null;move(reset())},
   focus(id,cid=''){
    selected=id;focusClass=cid;
    if(!id&&!cid){move(origin||reset());origin=null;return}
    const n=target();
    if(!n)return;
-   if(!id){move(reset());return}
-   origin??=view;
-   const {x,y}=centered(n);
-   move({...view,x,y,k:1.7});
+   if(!id)origin=null;
+   else if(!scopeClass)origin??=view;
+   move(focused(n));
   }
  };
 }

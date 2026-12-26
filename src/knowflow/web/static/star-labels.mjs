@@ -101,19 +101,26 @@ export function appendRelationSummary(lesson,groups,point,{tag,button,jump}){
  lesson.append(summary);
 }
 
+// Navigation starts at the selection, independent of prerequisite direction.
+export function relationPoint({a,b,mid},start,t){
+ if(start===b)t=1-t;
+ const u=1-t;
+ return {x:u*u*a.x+2*u*t*mid.x+t*t*b.x,y:u*u*a.y+2*u*t*mid.y+t*t*b.y};
+}
+
 // Curves use the same screen coordinates and quadratic control point as the
 // canvas stroke. Its control point is offset perpendicular to the chord, so
 // projecting onto the chord recovers the Bézier parameter along the line.
 export function relationTarget(curves,active,pt,radius=7){
  let best=radius*radius,target=null;
- for(const {a,b,mid} of curves){
+ for(const route of curves){
+  const {a,b}=route;
   if(a!==active&&b!==active)continue;
   const dx=b.x-a.x,dy=b.y-a.y,len2=dx*dx+dy*dy;
   if(!len2)continue;
   const t=((pt.x-a.x)*dx+(pt.y-a.y)*dy)/len2;
   if(t<0||t>1)continue;
-  const u=1-t;
-  const x=u*u*a.x+2*u*t*mid.x+t*t*b.x,y=u*u*a.y+2*u*t*mid.y+t*t*b.y;
+  const {x,y}=relationPoint(route,a,t);
   const distance=(pt.x-x)**2+(pt.y-y)**2;
   if(distance<best){best=distance;target=a===active?b:a}
  }

@@ -87,10 +87,35 @@ def test_evaluation_views(datasets, tmp_path):
     assert ws.rows("D01", "combined")[1]["repeat_of"] == "D01-H1-Q001"
 
 
+def test_roster_upgrade(datasets, tmp_path):
+    public, _ = datasets
+    path = tmp_path / "users.json"
+    old = AuthStore(path, "D01", password="old-password")
+    old.update_profile("D01", {"username": "renamed", "display_name": "小满"})
+    old._users["teacher"]["teacher_classes"] = ["group"]
+    old._save()
+    before = json.loads(path.read_bytes())["users"]
+    students = [*public["students"], {"student_id": "no-records", "class_id": "group"}]
+    auth = AuthStore.for_roster(path, students)
+    assert auth.student_accounts("D01") == ["renamed"]
+    assert auth.authenticate("renamed", "old-password").display_name == "小满"
+    assert auth.authenticate("D02", "123456").student_id == "D02"
+    assert auth.authenticate("no-records", "123456").role == "student"
+    saved = path.read_bytes()
+    users = json.loads(saved)["users"]
+    assert users[:len(before)] == before
+    assert len({u["salt"] for u in users}) == len(students) + 1
+    AuthStore.for_roster(path, students)
+    assert path.read_bytes() == saved
+    with pytest.raises(ValueError):
+        AuthStore.for_roster(path, [*students, {"student_id": "renamed"}])
+    assert path.read_bytes() == saved
+
+
 def test_login_isolation(datasets, tmp_path):
     public, data = datasets
-    public_auth = AuthStore(tmp_path / "a.json", "D01", password="public-password")
-    accounts = AuthStore(tmp_path / "b.json", "D01", password="eval-password")
+    public_auth = AuthStore.for_roster(tmp_path / "a.json", public["students"], "public-password")
+    accounts = AuthStore.for_roster(tmp_path / "b.json", data["students"], "eval-password")
     accounts._users["teacher"]["teacher_classes"] = ["NEW"]
     app = create_server(
         tmp_path,
@@ -151,6 +176,19 @@ def test_login_isolation(datasets, tmp_path):
         assert student["student_report"]["supplement_total"] == 2
         assert "D99" not in str(student) and "private-file" not in str(student)
         journal = "/api/finals/companion"
+        base = "/api/finals/teacher/"
+        for credentials, roster in [(login, public["students"]), (second, data["students"])]:
+            for row in roster:
+                sid = row["student_id"]
+                cookie = call("/api/login", body=dict(credentials, username=sid))
+                page = call("/api/finals?student_id=D01", cookie)
+                assert page["star_progress"]["student_id"] == sid
+                assert all(r["student_id"] == sid for r in page["attempts"])
+                assert set(page["student_report"]["trace"]) <= {
+                    r["record_id"] for r in page["attempts"]
+                }
+                call(base + "preview", cookie, dict(student="D01"), 403)
+        call(journal, cookie, status=403)  # stale D01 viewer header with D99 session
         call(journal, other, status=409, dataset=finals.PUBLIC)
         call(journal, other, dict(op="advise"), 403)
         call(
@@ -161,7 +199,11 @@ def test_login_isolation(datasets, tmp_path):
         assert call(journal, first)["style"] != call(journal, other)["style"]
         teacher = call("/api/login", other, dict(second, username="teacher"))
         call("/api/finals", other, status=401)
-        base = "/api/finals/teacher/"
+        assert call(base + "preview", teacher, dict(student="D01"), dataset=finals.EVAL) == student
+        call(base + "preview", teacher, dict(student="D99"), 403)
+        call(base + "preview", teacher, dict(student="D01"), 409, dataset=finals.PUBLIC)
+        assert call("/api/session", teacher)["role"] == "teacher"
+        call(journal, teacher, status=403)
         call(base + "bootstrap", first, status=403)
         assert len(call(base + "bootstrap", teacher)["students"]) == 1
         call(base + "student", teacher, dict(student="D99"), 403)

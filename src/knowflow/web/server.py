@@ -512,7 +512,7 @@ def create_server(
                 if finals:
                     page = page.replace("S001", escape(snapshot["students"][0]["student_id"])).replace(
                         "教师账号进入班级学情；学生账号进入自己的学习主界面。",
-                        "总决赛 · 教师可核查全班数据，学生仅查看个人作答。"
+                        "总决赛 · 教师查看班级学情，学生用本人学号进入个人星图和学习报告。"
                     )
                 if len(batches) > 1:
                     example = escape(batches["finals-eval"].data["students"][0]["student_id"])
@@ -712,7 +712,7 @@ def create_server(
             if body is None:
                 return
             teacher_op = path.removeprefix("/api/finals/teacher/") if finals else ""
-            teacher_request = teacher_op in {"student", "evidence", "compare", "ask", "groups", "classrooms"}
+            teacher_request = teacher_op in {"student", "preview", "evidence", "compare", "ask", "groups", "classrooms"}
             if finals and not teacher_request and path not in ("/api/login", "/api/logout", "/api/finals/companion"):
                 self.json({"error": "决赛数据只读模式。"}, 403)
                 return

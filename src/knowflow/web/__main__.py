@@ -61,7 +61,10 @@ def main() -> int:
             thresholds = None if args.no_auth else read_policy_thresholds(users_path)
             run = args.run or prepare(refresh=args.refresh, llm=args.llm, thresholds=thresholds)
             snapshot = load_dashboard(run)
-        if not args.no_auth:
+        if args.finals and not args.no_auth and not args.users:
+            auth = AuthStore.for_roster(users_path, snapshot["students"])
+            print(f"公开批学生账号已就绪，共 {len(snapshot['students'])} 人。", flush=True)
+        elif not args.no_auth:
             student_id = snapshot["students"][0]["student_id"] if snapshot["students"] else "S001"
             auth = AuthStore(users_path, student_id)
             if auth.created:
@@ -80,11 +83,11 @@ def main() -> int:
             if source.is_file():
                 try:
                     data = load_evaluation(source, snapshot["materials"])
-                    accounts = AuthStore(
-                        users_path.with_name("finals-eval-users.json"), data["students"][0]["student_id"]
+                    accounts = AuthStore.for_roster(
+                        users_path.with_name("finals-eval-users.json"), data["students"]
                     )
                     evaluation = data, accounts
-                    print("独立评测批已就绪，可在登录页切换。", flush=True)
+                    print(f"独立评测批学生账号已就绪，共 {len(data['students'])} 人。", flush=True)
                 except (AdaptError, BadZipFile, ValueError, KeyError, OSError, IndexError, TypeError):
                     print("独立评测批加载失败，请检查本机评测包和账号文件。", flush=True)
                     if args.prepare_only:

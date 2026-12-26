@@ -114,6 +114,19 @@ def default_users_path() -> Path:
     return repo_root() / "data" / "auth" / "users.json"
 
 
+def _student_user(student_id: str, password: str) -> dict:
+    return {
+        "username": student_id,
+        "role": "student",
+        "student_id": student_id,
+        "display_name": f"学生 {student_id}",
+        "profile": dict(DEFAULT_PROFILE),
+        "preferences": dict(DEFAULT_PREFERENCES),
+        "thresholds": dict(DEFAULT_THRESHOLDS),
+        **hash_password(password),
+    }
+
+
 def write_default_users(path: Path, student_id: str, password: str = DEFAULT_PASSWORD) -> dict:
     """Create the demo account file: one teacher plus one student."""
 
@@ -126,19 +139,10 @@ def write_default_users(path: Path, student_id: str, password: str = DEFAULT_PAS
             "profile": dict(DEFAULT_PROFILE),
             "preferences": dict(DEFAULT_PREFERENCES),
             "thresholds": dict(DEFAULT_THRESHOLDS),
+            **hash_password(password),
         },
-        {
-            "username": student_id,
-            "role": "student",
-            "student_id": student_id,
-            "display_name": f"学生 {student_id}",
-            "profile": dict(DEFAULT_PROFILE),
-            "preferences": dict(DEFAULT_PREFERENCES),
-            "thresholds": dict(DEFAULT_THRESHOLDS),
-        },
+        _student_user(student_id, password),
     ]
-    for account in accounts:
-        account.update(hash_password(password))
     document = {
         "version": 1,
         "note": "本机演示账号：密码为 scrypt 哈希，本文件已被 Git 忽略，请勿提交或分享。",
@@ -243,6 +247,28 @@ class AuthStore:
             write_default_users(self.path, student_id, password)
             self.created = True
         self._load()
+
+    @classmethod
+    def for_roster(cls, path: Path, students: list[dict], password: str = DEFAULT_PASSWORD):
+        """Extend the local finals demo only. A renamed account still owns its student ID."""
+        ids = [s["student_id"] for s in students]
+        if not ids or "teacher" in ids or len(set(ids)) != len(ids):
+            raise ValueError("学生名单为空、学号重复或与教师账号冲突。")
+        store = cls(path, ids[0], password)
+        bound = {
+            u.get("student_id") for u in store._users.values()
+            if (u.get("role") or "student") == "student"
+        }
+        missing = [sid for sid in ids if sid not in bound]
+        if not missing:
+            return store
+        if len(store._users) != len(store._document["users"]) or any(
+            sid in store._users for sid in missing
+        ):
+            raise ValueError("本机用户名重复或与待创建的学号冲突，请检查账号文件。")
+        store._users.update({sid: _student_user(sid, password) for sid in missing})
+        store._save()
+        return store
 
     def _load(self) -> None:
         document = json.loads(self.path.read_text(encoding="utf-8"))

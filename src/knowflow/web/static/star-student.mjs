@@ -72,14 +72,16 @@ export function studentStars(source,showGrowth=false){
   for(const p of points)p.statusColor=index[p.id].statusColor;
   // Only keep point IDs in this tab, partitioned by batch, account and test.
   const key=(growth?'kf.ecology.v1.':'kf.star.v1.')+JSON.stringify([replay?'official-v1':source.dataset_id||'finals-public',source.student_id,source.profile?.node_id]);
+  const preview=root.host.hasAttribute('data-preview');
   let cached;
-  try{cached=JSON.parse(sessionStorage.getItem(key))}catch{}
+  if(!preview)try{cached=JSON.parse(sessionStorage.getItem(key))}catch{}
   const passed=new Set(Array.isArray(cached?.passed)?cached.passed:[]);
   const formalLight=p=>growth?growth.current.get(p).key==='alive':results.get(p).mastered;
   const observed=points.filter(formalLight).map(p=>p.id);
   const fresh=points.filter(p=>Array.isArray(cached?.observed)&&observed.includes(p.id)
    &&!cached.observed.includes(p.id)&&(growth||!passed.has(p.id)));
   function save(){
+   if(preview)return;
    try{sessionStorage.setItem(key,JSON.stringify({passed:[...passed],observed}))}catch{}
   }
   save();

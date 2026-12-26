@@ -1042,8 +1042,8 @@ export function mountStars(container,root,graph,questions,stories={},appendSourc
   openPanel('探索数学知识星图',()=>{
    for(const [title,text] of [
     ...($('catalog').querySelector('a.textbook')?[['查阅教材','在列表中点章节名，或点知识点卡片的「教材出处」，在新标签页查看对应的 PDF 页。部分讲解末尾还有「教材选读」，可直接查看法则和例题。']]:[]),
-    ...(finals?[['作答核查','点击使用帮助左侧的文档图标核查作答。退出登录请点使用帮助右侧的设置齿轮。']]:[]),
-    ...(finals&&studentFactory&&!container.hasAttribute('data-teacher')?[['星伴与画像','点开星伴，点击回答的虚线词可深入，选圆点切换对话。点「学习报告」看错题、补充作答前后对比和学习建议。人像按钮可查看个人统计和长期记忆。在右上角「设置」中调整星伴讲解偏好或接入 AI。']]:[]),
+    ...(preview?[['教师预览','点击「学习报告」查看诊断和建议，点击文档图标查看个人作答。预览不读写学生的星伴记录。']]:finals?[['作答核查','点击使用帮助左侧的文档图标核查作答。退出登录请点使用帮助右侧的设置齿轮。']]:[]),
+    ...(finals&&studentFactory&&!preview&&!container.hasAttribute('data-teacher')?[['星伴与画像','点开星伴，点击回答的虚线词可深入，选圆点切换对话。点「学习报告」看错题、补充作答前后对比和学习建议。人像按钮可查看个人统计和长期记忆。在右上角「设置」中调整星伴讲解偏好或接入 AI。']]:[]),
     ['从星团到题目','缩远可看到「七年级数学」，逐步放大可依次看到主题、知识点和题目简称。点击主题查看知识点，点击知识点阅读讲解，点击旁边的小星点打开关联题目。同一道题可以出现在多个知识点旁。'],
     ['移动视角','单击空白星空回到总览。选中知识点后，悬停高亮连线可查看知识关系，点击可切换到另一端的知识点。按住左键拖动旋转，右键拖动平移，滚轮缩放。放大后仍可绕选中的主题或知识点旋转。触屏上单指旋转，双指平移或缩放。方向键旋转，按住 Shift 配合拖动或方向键可平移。逻辑图中直接拖动即可平移。按 / 搜索，按 0 复位，按 Esc 返回。'],
     ['读懂关系','选中知识点后，光点从当前星球沿可点击的连线向外移动。悬停查看关系，点击连线跳转到另一端。箭头表示先修顺序，橙色虚线表示易混，紫色虚线表示相关。关闭星尘动效后仍可点击高亮连线。'],
@@ -1052,13 +1052,14 @@ export function mountStars(container,root,graph,questions,stories={},appendSourc
   })
  }
  const finals=container.id==='star-host';
+ const preview=container.hasAttribute('data-preview');
  if(finals){
-  $('settings').hidden=false;
+  $('settings').hidden=preview;
   $('settings').onclick=()=>container.dispatchEvent(new Event('settings'));
   $('audit').hidden=false;
   $('audit').onclick=()=>container.dispatchEvent(new Event('audit'));
   if(studentFactory){
-   $('profile').hidden=container.hasAttribute('data-teacher');
+   $('profile').hidden=preview||container.hasAttribute('data-teacher');
    if(!container.hasAttribute('data-teacher')){
     $('studyReport').hidden=false;
     $('studyReport').onclick=()=>window.dispatchEvent(new CustomEvent('kf-report',{detail:{}}));

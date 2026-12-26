@@ -265,7 +265,10 @@ function drawTree(){
 function profile(){
  const {session}=page,{data:s,answer}=session;
  const stats=statsCard(s);
- stats.prepend(box('row',tag('strong',display(s.id)),btn('全部洞察 ›',()=>branch({key:'all',kind:'records',label:'全部作答'}))));
+ const preview=tag('a','预览学生页 ↗','link');
+ preview.href='/student#'+new URLSearchParams({preview:s.id,batch:evaluation?'finals-eval':'finals-public'});
+ preview.target='_blank';preview.rel='noopener';
+ stats.prepend(box('row',tag('strong',display(s.id)),preview,btn('全部洞察 ›',()=>branch({key:'all',kind:'records',label:'全部作答'}))));
  const text=paragraph('');
  const good=s.signals.find(o=>o.focus&&o.verdict==='correct'&&!s.signals.some(x=>x.skill===o.skill&&x.verdict==='error'));
  if(good)text.append('在',keyword(title(good.focus),()=>showConcept(good.focus)),'有正确操作记录。');

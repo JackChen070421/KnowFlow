@@ -23,7 +23,8 @@
     "dataset_id": {
       "enum": [
         "finals-public",
-        "finals-eval"
+        "finals-eval",
+        "finals-demo"
       ]
     },
     "sources": {
@@ -50,8 +51,7 @@
             "minimum": 0
           }
         }
-      },
-      "minItems": 6
+      }
     },
     "indicators": {
       "type": "array",
@@ -105,6 +105,9 @@
       }
     }
   },
+  "if": {"properties": {"dataset_id": {"const": "finals-demo"}}},
+  "then": {"properties": {"sources": {"maxItems": 0}}},
+  "else": {"properties": {"sources": {"minItems": 6}}},
   "$defs": {
     "indicator": {
       "type": "object",

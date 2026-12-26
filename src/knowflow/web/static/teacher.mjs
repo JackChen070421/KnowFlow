@@ -29,7 +29,7 @@ const display=id=>{
 const network=createNetwork($,n=>n.id?choose(n.id):setClass(n.cid),resetClassView);
 const paragraph=s=>tag('p',s);
 const keyword=(text,fn)=>btn(text,fn,'keyword');
-let evaluation=false;
+let evaluation=false,datasetId='';
 const nodeLabel=id=>id.startsWith('H')?' · 日常练习':id==='N03'?' · 补充':'';
 const category=i=>i.frequency?i.category+' · '+i.frequency:i.category;
 const stageName=stage=>({first:'仅 N01',formal:'正式测验',combined:evaluation?'含日常练习':'含 N03 复核'}[stage]);
@@ -51,7 +51,7 @@ function cancel(){
 }
 async function api(op,payload,signal){
  const res=await fetch('/api/finals/teacher/'+op,{method:payload?'POST':'GET',signal,
-  headers:{'Content-Type':'application/json','X-KnowFlow-Teacher':'1','X-KnowFlow-Dataset':op==='bootstrap'?'':evaluation?'finals-eval':'finals-public'},body:payload?JSON.stringify(payload):undefined});
+  headers:{'Content-Type':'application/json','X-KnowFlow-Teacher':'1','X-KnowFlow-Dataset':op==='bootstrap'?'':datasetId},body:payload?JSON.stringify(payload):undefined});
  if(res.status===401){location.replace('/login');throw Error('登录已过期')}
  const data=await res.json();
  if(!res.ok)throw Object.assign(Error(data.error||'查询未完成，请重试。'),{status:res.status});
@@ -266,7 +266,7 @@ function profile(){
  const {session}=page,{data:s,answer}=session;
  const stats=statsCard(s);
  const preview=tag('a','预览学生页 ↗','link');
- preview.href='/student#'+new URLSearchParams({preview:s.id,batch:evaluation?'finals-eval':'finals-public'});
+ preview.href='/student#'+new URLSearchParams({preview:s.id,batch:datasetId});
  preview.target='_blank';preview.rel='noopener';
  stats.prepend(box('row',tag('strong',display(s.id)),preview,btn('全部洞察 ›',()=>branch({key:'all',kind:'records',label:'全部作答'}))));
  const text=paragraph('');
@@ -653,7 +653,9 @@ $('logout').onclick=async()=>{
 };
 window.addEventListener('pageshow',event=>{if(event.persisted)location.reload()});
 api('bootstrap').then(data=>{
- evaluation=data.dataset_id==='finals-eval';
+ datasetId=data.dataset_id;
+ evaluation=datasetId==='finals-eval';
+ if(datasetId==='finals-demo')document.querySelector('h1').textContent='班级学情星图 · 合成演示批';
  if(evaluation){
   for(const field of document.querySelectorAll('#settings [data-online]'))field.style.display='none';
   document.querySelector('h1').textContent='班级学情星图 · 独立评测批';

@@ -19,6 +19,7 @@
 
 | 目录 | 内容 | 用途 |
 |---|---|---|
+| [`finals-demo/`](finals-demo/README.md) | 自编决赛演示题、虚构班级和模拟作答的标准化快照 | 无赛题包运行师生 Web 工作台 |
 | `synthetic/` | 七年级数学“一元一次方程”小样例：2 条课标、4 个知识点、13 份材料、3 名学生、4 个测验节点、13 条记录 + 13 条明细 | 跑通三任务、契约测试、演示 |
 
 文件：
@@ -60,7 +61,7 @@ python scripts/validate_outputs.py `
 
 ---
 
-## 4. 新增合成样例的规则
+## 4. 新增企业赛合成样例的规则
 
 1. 新建 `examples/<case-name>/`，不要覆盖 `synthetic/`。
 2. 必须包含 10 张输入表；字段与 `schemas/input/*.schema.json` 一致。

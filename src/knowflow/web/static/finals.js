@@ -92,11 +92,12 @@ preferences.onclick = event => {
 };
 function show(data) {
   const evaluation = data.dataset_id === 'finals-eval';
+  const batchName = evaluation ? '独立评测批' : data.dataset_id === 'finals-demo' ? '合成演示批' : '公开批';
   if (preview) {
     el('star-host').dataset.preview = '';
     el('audit-settings').remove();
     el('preview-bar').querySelector('span').textContent =
-      '教师预览 · ' + (evaluation ? '独立评测批' : '公开批') + ' · ' + data.star_progress.student_id;
+      '教师预览 · ' + batchName + ' · ' + data.star_progress.student_id;
   }
   if (evaluation) {
     label.not_attempted='缺考';
@@ -108,7 +109,7 @@ function show(data) {
     el('open-map').hidden=false;
     el('open-map').textContent='返回班级学情星图';
     el('open-map').onclick=()=>location.assign('/teacher');
-  } else if (data.dataset_id === 'finals-public' || data.star_progress) {
+  } else if (!evaluation || data.star_progress) {
     enableMap(data.questions, data.role === 'student' ? data.star_progress : null);
     if (data.star_progress) {
       const companion = preview ? null : import('./companion.mjs');
@@ -129,7 +130,7 @@ function show(data) {
   }
   document.body.classList.add('ready');
   const teacher = data.role === 'teacher';
-  el('info').textContent = [evaluation ? '独立评测批' : '公开批', 'v' + data.schema_version,
+  el('info').textContent = [batchName, 'v' + data.schema_version,
     teacher ? '教师视图' : '我的作答', '只读 · 展开查看原始作答，分数保留原值'].join('　');
   if (teacher) {
     const {formal:f, practice, supplement} = data.quality;
@@ -196,7 +197,7 @@ async function loadPage() {
     if (!window.closed) location.replace('/teacher');
   };
   const batch = fragment.get('batch');
-  if (!['finals-public','finals-eval'].includes(batch)) throw Error();
+  if (!['finals-public','finals-eval','finals-demo'].includes(batch)) throw Error();
   return fetch('/api/finals/teacher/preview', {
     method:'POST',
     headers:{'Content-Type':'application/json','X-KnowFlow-Teacher':'1','X-KnowFlow-Dataset':batch},

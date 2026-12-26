@@ -5,7 +5,33 @@
 > **学情诊断与个性化学习智能体** · “智慧学伴”赛道
 > 第二届北京市大学生“人工智能+”创新大赛
 
-## 2026-12-18 · 进入总决赛
+## 赛后归档 · 特等奖
+
+KnowFlow 将作答证据、数学知识星图、个人学习报告和星伴分支对话接入师生工作台。本仓库是赛事项目的归档版本，短期内暂无功能更新计划。
+
+### 运行完整 Web 演示
+
+在仓库根目录使用 Python 3.11 或更新版本运行。安装 Python 依赖后，师生工作台和星伴本机模式可离线使用，数据已随仓库附带。
+
+```bash
+python -m pip install -e .
+python -m knowflow.web --demo --open
+```
+
+使用 uv 时，可运行 `uv sync --frozen` 按归档锁文件安装，再运行 `uv run --frozen python -m knowflow.web --demo --open`。Windows 双击 `start-dashboard.cmd` 同样可启动已安装依赖的 `.venv`。
+
+浏览器入口为 [本机工作台](http://127.0.0.1:8765)。端口被占用时可用 `--port 8766`。保留启动窗口，结束时按 `Ctrl+C`。
+
+| 账号 | 密码 | 可体验的功能 |
+| --- | --- | --- |
+| `teacher` | `123456` | 班级学情星图、两班对比、作答核查、证据回放、学生页预览 |
+| `DEMO01` 至 `DEMO06` | `123456` | 个体知识星图、学习报告、分步补测、星伴对话 |
+
+首次体验可用 `DEMO01` 打开「学习报告」，在「补充对比」里查看 N03 对判断的影响。教师端可选同一学生追查评分点，再打开学生页预览。
+
+演示读取 [合成决赛快照](examples/finals-demo/README.md)，内含两班六名虚构学生、自编数学题和模拟作答。模型服务为可选功能，默认使用本机规则。赛题原件、官方快照和教材 PDF 按下文在本机复验。只看知识星图时，也可以直接打开 [静态示例](examples/knowledge-map/index.html)。
+
+## 总决赛本机复验与功能说明
 
 第一阶段交付清洗、标准化和双端只读核查。开发批 `finals-public` 为默认，独立评测用 `finals-eval`。旧版知识图谱、画像、推荐和反馈仅用于回放。新数据不参与旧模型计算。
 
@@ -48,7 +74,7 @@ python scripts/check_finals_rubric.py
 
 ### 教师端 · 班级学情星图（M0–M2）
 
-启动本目录的 `start-dashboard.cmd` 或运行 `python -m knowflow.web --finals`，登录所选批次的教师账号后进入 `/teacher`。需要逐题筛查时，点顶栏「作答核查」进入 `/teacher?audit=1`。无登录模式不开放教师星图。
+已有赛题包时，运行 `start-dashboard.cmd -Finals` 或 `python -m knowflow.web --finals`，登录所选批次的教师账号后进入 `/teacher`。公开演示同样支持「作答核查」入口 `/teacher?audit=1`。无登录模式不开放教师星图。
 
 1. 点大节点聚焦班级，点小节点选择学生，也可切换列表或按 `/` 搜索。聚焦后其他班级的星球仍可见、可点击，学生列表和班级统计按所选班级显示。右栏展示成绩图表、星伴学情洞察和学习行为摘要。点「全部洞察」查看各次有效作答。没有作答时仍可查看，缺失的观察不能判为薄弱。
 2. 点洞察中带下划线的文字追溯证据。点树上的分支切换核查环节，星图同步定位。可播放证据、查看原答或在新标签页打开教材原页。点「返回」或按 Esc 回到上张卡片。点星伴可收起或展开侧栏，保留当前节点和阅读位置。点右上角「×」回到全部班级概览。N01 仅看早期作答，默认正式阶段包含 N01 与 N02。含 N03 时只补充复核，不改写正式成绩。
@@ -131,7 +157,7 @@ python scripts/check_contracts.py
 python -m pytest tests/io/test_finals.py
 ```
 
-Windows 双击 `start-dashboard.cmd` 打开决赛核查页，或运行 `python -m knowflow.web --finals`。默认启动会重算并逐字节比对，数据不一致时拒绝展示。教师可按学生、题号、记录编号、处理结果和节点筛选，学生只看本人最新版本。公开批账号保存在 `data/auth/finals-users.json`，登录方式见[登录时选择数据批次](#登录时选择数据批次)。
+运行 `start-dashboard.cmd -Finals` 或 `python -m knowflow.web --finals` 可打开决赛核查页。该模式启动时会重算并逐字节比对，数据不一致时拒绝展示。教师可按学生、题号、记录编号、处理结果和节点筛选，学生只看本人最新版本。公开批账号保存在 `data/auth/finals-users.json`，登录方式见[登录时选择数据批次](#登录时选择数据批次)。
 
 - 当前接口见 [决赛契约](schemas/finals/README.md)，唯一标准化产物为 `data/interim/<dataset_id>/dataset.json`。Git 仅跟踪公开包指纹和聚合基准。
 - 独立评测包按相同目录结构接入，上述前四个命令各追加 `--dataset-id finals-eval`。只在本机验证，网页不开放该批次。实际目录及表头以发放为准。
@@ -379,7 +405,7 @@ python scripts/check_contracts.py
 python scripts/check_examples.py
 python -m pytest
 
-# 数据处理（先按「数据集放哪里」落地官方数据）
+# 数据处理（先按「官方数据存放位置」落地官方数据）
 python scripts/build_canonical.py --dataset-id official-v1
 python scripts/validate_canonical.py --dataset-id official-v1
 python scripts/export_digest.py --check   # 与仓库里的产物指纹比对，证明"我和你算的一样"
@@ -671,7 +697,7 @@ python scripts/validate_outputs.py `
 
 ---
 
-## 数据集放哪里（必读）
+## 官方数据存放位置（本机复验）
 
 真实数据只放本机，不进 Git。第一次接数据的组员照下面做：
 

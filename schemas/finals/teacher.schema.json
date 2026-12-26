@@ -24,7 +24,7 @@
       "type": "array", "uniqueItems": true,
       "items": {"type": "string", "minLength": 1}
     },
-    "dataset_id": {"enum": ["finals-public", "finals-eval"]},
+    "dataset_id": {"enum": ["finals-public", "finals-eval", "finals-demo"]},
     "evaluation_node": {"enum": ["H1", "N01", "H2", "N02"]},
     "evaluation_frequency": {"enum": ["多次出现", "偶尔出现", "记录不足"]},
     "probeGuide": {

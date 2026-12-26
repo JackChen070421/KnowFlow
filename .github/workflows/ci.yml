@@ -72,4 +72,6 @@ jobs:
             --data tests/fixtures/recommendation.min.json
 
       - name: CLI smoke test
-        run: uv run --frozen --extra dev python -m knowflow.cli check
+        run: |
+          uv run --frozen --extra dev python -m knowflow.cli check
+          uv run --frozen --extra dev python -m knowflow.web --demo --prepare-only --no-auth

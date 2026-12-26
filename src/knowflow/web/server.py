@@ -21,6 +21,7 @@ from urllib.parse import parse_qs, unquote, urlsplit
 
 from knowflow.contracts import repo_root
 from knowflow.diagnosis.pipeline import export_evidence
+from knowflow.io.finals import DEMO, PUBLIC
 from knowflow.llm.chat import answer_question
 from knowflow.llm.settings_store import read_llm_settings, save_llm_settings, test_llm_connection
 from knowflow.web.auth import COOKIE_NAME, Account, AuthStore
@@ -165,13 +166,13 @@ def create_server(
 ) -> ThreadingHTTPServer:
     default_id = snapshot["dataset_id"] if finals else "legacy"
     batches = {default_id: Batch(snapshot, auth)}
-    if finals and auth is not None and default_id == "finals-public":
+    if finals and auth is not None and default_id in (PUBLIC, DEMO):
         from knowflow.web.evaluation import is_evaluation
         from knowflow.web.teacher_workspace import Workspace
 
         if evaluation is not None:
             data, accounts = evaluation
-            if not is_evaluation(data) or accounts is auth:
+            if default_id != PUBLIC or not is_evaluation(data) or accounts is auth:
                 raise ValueError("invalid independent evaluation batch")
             batches[data["dataset_id"]] = Batch(data, accounts)
         for key, batch in batches.items():
@@ -510,9 +511,14 @@ def create_server(
             if path in PUBLIC_PAGES:
                 page = (STATIC / "login.html").read_text(encoding="utf-8")
                 if finals:
+                    description = (
+                        "特等奖项目演示 · 使用仓库内自编题目和合成作答。"
+                        if default_id == DEMO
+                        else "总决赛 · 教师查看班级学情，学生用本人学号进入个人星图和学习报告。"
+                    )
                     page = page.replace("S001", escape(snapshot["students"][0]["student_id"])).replace(
                         "教师账号进入班级学情；学生账号进入自己的学习主界面。",
-                        "总决赛 · 教师查看班级学情，学生用本人学号进入个人星图和学习报告。"
+                        description,
                     )
                 if len(batches) > 1:
                     example = escape(batches["finals-eval"].data["students"][0]["student_id"])

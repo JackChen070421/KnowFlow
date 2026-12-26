@@ -39,6 +39,21 @@ def test_local_env_is_allowed_but_tracked_env_is_not(tmp_path: Path) -> None:
     assert any("tracked by Git" in error for error in errors), errors
 
 
+def test_force_added_external_dataset_is_rejected(tmp_path: Path) -> None:
+    import subprocess
+
+    path = "data/external/finals-eval/records.json"
+    source = tmp_path / path
+    source.parent.mkdir(parents=True)
+    source.write_text("{}", encoding="utf-8")
+    (tmp_path / ".gitignore").write_text("data/external/**\n", encoding="utf-8")
+    subprocess.run(["git", "init", "-q", str(tmp_path)], check=True)
+    assert not [error for error in check_repo(tmp_path) if error.startswith(path)]
+
+    subprocess.run(["git", "-C", str(tmp_path), "add", "-f", path], check=True)
+    assert f"{path}: restricted data file is tracked by Git" in check_repo(tmp_path)
+
+
 def test_changelog_is_project_specific() -> None:
     """Guard against pasting another project's changelog in by mistake.
 

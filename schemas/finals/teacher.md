@@ -5,6 +5,7 @@
 /api/finals/teacher/bootstrap 用 GET，返回 dataset_id、授权班级、学生编号及展示名、正式作答量与得分率、可用模型预设与可用教材编号 books。其余用 POST 同源 JSON 和 X-KnowFlow-Teacher: 1，参数见 teacher.schema.json。first 仅 N01，formal 默认 N01+N02，combined 在公开批另列 N03，在独立评测包另列 H1 和 H2，成绩仍取正式。无数据保留学生。
 
 - student 按 student、stage、days 返回各主题统计、操作判断及引用、正确与错误观察、顺序、变更和行为聚合。行为只含最近 7 或 30 天主题和事件类型次数，按当前账号与学生双键读取，清空后下次读取即失效。无聊天、时间线、会话、逐条事件与自述文本。
+- preview 按 student 返回与该学生登录后 /api/finals 相同的星图、报告和个人作答。预览页用 X-KnowFlow-Dataset 指明批次，沿用教师班级授权，不创建学生会话，不读取星伴日志。
 - student.issues 中使用自编补测的条目另有 probe_guide。solution 和 check 仅供教师查看，不进入学生报告或模型摘要。
 - evidence 按 student、stage、record 返回该范围内的有效题干、原答、规范过程行、评分点、直接与连带失分和待核步骤。review_notes 按评分点给出本机复算、教材依据及核查动作，字段与 step_review.finding 相同。
 - groups 按 classroom、stage 返回 groups 数组，每项含 skill、label、ids。仅统计至少两名授权学生出现过相同直接操作错误且当前未判为已改正的组。多选取并集。

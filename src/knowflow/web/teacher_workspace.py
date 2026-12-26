@@ -11,11 +11,13 @@ from knowflow.diagnosis.finals.pipeline import EXTRA_NODES
 from knowflow.diagnosis.finals.profiles import comparisons, diagnose, metric, observations
 from knowflow.diagnosis.finals.step_review import review_notes
 from knowflow.diagnosis.finals.teaching import HINTS, PROBES, ROOT_HINTS
-from knowflow.io.finals import records
+from knowflow.io.finals import PUBLIC, records
 
+from .auth import Account
 from .companion import PRESETS
 from .companion_advice import TOPIC
 from .evaluation import NODES, add_frequency, assess_rows, is_evaluation
+from .finals import project
 from .teacher_behavior import behavior
 from .teacher_queries import ask
 
@@ -120,9 +122,9 @@ class Workspace:
 
     @property
     def books(self):
-        if self.evaluation:
+        if self.data["dataset_id"] != PUBLIC:
             return {}
-        raw = (repo_root() / "data/raw/finals-public").resolve()
+        raw = (repo_root() / "data/raw" / PUBLIC).resolve()
         books = {}
         for mid, material in self.catalog.items():
             if material["kind"] != "textbook" or not material.get("source"):
@@ -381,6 +383,10 @@ class Workspace:
             raise ValueError
         if op == "student":
             return self.profile(sid, stage, p.get("days", 7))
+        if op == "preview":
+            # Select only the student projection. Never issue a session or open their journal.
+            viewer = Account("", "student", sid, "")
+            return project(self.data, viewer, self.auth.student_display_names(), books=self.books)
         if op == "evidence":
             return self.evidence(sid, stage, p.get("record"))
         if op == "compare" and p.get("peer"):

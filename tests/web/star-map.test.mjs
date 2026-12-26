@@ -154,7 +154,10 @@ test('offline modules expose a working camera and contain no account question te
  const code=html.match(/<script>([\s\S]*?)<\/script>/)[1];
  const start=code.indexOf("modules['knowledge-map.js'].mountMap(");
  assert.ok(start>0);
- const {geometry,course}=runInNewContext(code.slice(0,start)+"({geometry:modules['star-geometry.mjs'],course})");
+ const load=hash=>runInNewContext(
+  code.slice(0,start)+"({geometry:modules['star-geometry.mjs'],course})",{location:{hash}}
+ );
+ const {geometry,course}=load('');
  const camera={az:0,tilt:geometry.restTilt,x:0,y:0,k:1};
  assert.equal(geometry.captionLevel(geometry.questionZoom),3);
  for(const t of geometry.makeTopics(course.curriculum_graph.nodes)){
@@ -162,6 +165,8 @@ test('offline modules expose a working camera and contain no account question te
   assert.ok(Object.values(projected).every(Number.isFinite));
  }
  assert.equal(Object.keys(course.questions).length,0);
+ assert.equal(course.materials,undefined);
+ assert.equal(load('#textbooks').course.materials.length,4);
 });
 
 test('the two editions only use the nodes and edges of their own curriculum',()=>{

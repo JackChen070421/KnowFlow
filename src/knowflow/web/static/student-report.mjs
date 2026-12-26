@@ -391,7 +391,7 @@ export function mountReport(doc,questions,progress,readHistory){
    },'link'));
   }
   const actions=line(button('回看诊断依据',()=>{formal=false;switchTab('diagnosis')},'secondary'));
-  if(i.node)actions.append(button('让星伴讲这一步 →',()=>{
+  if(i.node&&readHistory)actions.append(button('让星伴讲这一步 →',()=>{
    dialog.close();window.dispatchEvent(new CustomEvent('kf-report-tutor',{detail:{skill:i.skill}}));
   },'primary'));
   last.append(actions);

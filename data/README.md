@@ -4,6 +4,8 @@
 > **这里的数据不进 Git、不进 LLM、不进公开仓库。**
 > 仓库只保留目录与 `.gitkeep`；`data/raw/official-v1/` 下有本机的官方资料包副本，被 Git 忽略。
 
+普通用户可直接运行 `python -m knowflow.web --demo`，加载 `examples/finals-demo/` 中的合成快照。以下流程供持有赛题包的复验人员使用。
+
 ---
 
 ## 总决赛 · 默认批次 finals-public

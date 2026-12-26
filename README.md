@@ -5,7 +5,33 @@
 > **学情诊断与个性化学习智能体** · “智慧学伴”赛道
 > 第二届北京市大学生“人工智能+”创新大赛
 
-## 2026-12-18 · 进入总决赛
+## 赛后归档 · 特等奖
+
+KnowFlow 将作答证据、数学知识星图、个人学习报告和星伴分支对话接入师生工作台。本仓库是赛事项目的归档版本，短期内暂无功能更新计划。
+
+### 运行完整 Web 演示
+
+在仓库根目录使用 Python 3.11 或更新版本运行。安装 Python 依赖后，师生工作台和星伴本机模式可离线使用，数据已随仓库附带。
+
+```bash
+python -m pip install -e .
+python -m knowflow.web --demo --open
+```
+
+使用 uv 时，可运行 `uv sync --frozen` 按归档锁文件安装，再运行 `uv run --frozen python -m knowflow.web --demo --open`。Windows 双击 `start-dashboard.cmd` 同样可启动已安装依赖的 `.venv`。
+
+浏览器入口为 [本机工作台](http://127.0.0.1:8765)。端口被占用时可用 `--port 8766`。保留启动窗口，结束时按 `Ctrl+C`。
+
+| 账号 | 密码 | 可体验的功能 |
+| --- | --- | --- |
+| `teacher` | `123456` | 班级学情星图、两班对比、作答核查、证据回放、学生页预览 |
+| `DEMO01` 至 `DEMO06` | `123456` | 个体知识星图、学习报告、分步补测、星伴对话 |
+
+首次体验可用 `DEMO02` 打开「学习报告」，在「补充对比」里查看 N03 如何改变不等式方向的诊断判断。教师端可选同一学生追查评分点，再打开学生页预览。
+
+演示读取 [合成决赛快照](examples/finals-demo/README.md)，内含两班六名虚构学生、自编数学题和模拟作答。模型服务为可选功能，默认使用本机规则。赛题原件、官方快照和教材 PDF 按下文在本机复验。只看知识星图时，也可以直接打开 [静态示例](examples/knowledge-map/index.html)。
+
+## 总决赛本机复验与功能说明
 
 第一阶段交付清洗、标准化和双端只读核查。开发批 `finals-public` 为默认，独立评测用 `finals-eval`。旧版知识图谱、画像、推荐和反馈仅用于回放。新数据不参与旧模型计算。
 
@@ -42,16 +68,19 @@ python scripts/check_finals_rubric.py
 
 本机保留公开批。将独立评测原始 ZIP 放到 `data/external/finals-eval/exports.zip`，运行 `python -m knowflow.web --finals --prepare-only` 验证并重启网站。在登录页选择「公开批」或「独立评测批」，按下方提示登录教师或学生账号。退出后可重新选择。未放入 ZIP、使用自定义 `--users` 或关闭登录时保持原入口。评测包校验失败时，准备命令报错，正常启动仍可使用公开批。
 
-评测批独立使用 `data/auth/finals-eval-users.json` 和 `data/learning/finals-eval/`。首次使用创建一个教师和一个学生演示账号。教师可查看授权范围内的全体学生，学生只能看本人记录。正式成绩和排名取 N01、N02。教师在学生画像切到「含日常练习」，学生在「学习报告」进入「练习对比」，即可加入 H1、H2 复核。评测批的星伴仅用本机规则。详见[评测接口](schemas/finals/evaluation.md)。
+默认决赛入口按各批次的完整名单补齐本机演示账号，包括暂无作答的学生。选择批次后，学生用本人学号登录，教师用 `teacher` 登录。新账号的演示密码为 `123456`，仅供本机演示。已绑定学号的账号保留原用户名、密码和设置。需要自行管理账号时使用 `--users`，该模式不自动补齐名单。
+
+评测批独立使用 `data/auth/finals-eval-users.json` 和 `data/learning/finals-eval/`。教师可查看授权范围内的全体学生，学生只能看本人记录。正式成绩和排名取 N01、N02。教师在学生画像切到「含日常练习」，学生在「学习报告」进入「练习对比」，即可加入 H1、H2 复核。评测批的星伴仅用本机规则。详见[评测接口](schemas/finals/evaluation.md)。
 
 ### 教师端 · 班级学情星图（M0–M2）
 
-启动本目录的 `start-dashboard.cmd` 或运行 `python -m knowflow.web --finals`，登录所选批次的教师账号后进入 `/teacher`。需要逐题筛查时，点顶栏「作答核查」进入 `/teacher?audit=1`。无登录模式不开放教师星图。
+已有赛题包时，运行 `start-dashboard.cmd -Finals` 或 `python -m knowflow.web --finals`，登录所选批次的教师账号后进入 `/teacher`。公开演示同样支持「作答核查」入口 `/teacher?audit=1`。无登录模式不开放教师星图。
 
 1. 点大节点聚焦班级，点小节点选择学生，也可切换列表或按 `/` 搜索。聚焦后其他班级的星球仍可见、可点击，学生列表和班级统计按所选班级显示。右栏展示成绩图表、星伴学情洞察和学习行为摘要。点「全部洞察」查看各次有效作答。没有作答时仍可查看，缺失的观察不能判为薄弱。
 2. 点洞察中带下划线的文字追溯证据。点树上的分支切换核查环节，星图同步定位。可播放证据、查看原答或在新标签页打开教材原页。点「返回」或按 Esc 回到上张卡片。点星伴可收起或展开侧栏，保留当前节点和阅读位置。点右上角「×」回到全部班级概览。N01 仅看早期作答，默认正式阶段包含 N01 与 N02。含 N03 时只补充复核，不改写正式成绩。
 3. 试问「哪些同学商错但方向正确」「同分异因」「加入 N03 后谁有变化」。顶栏「对照」在全部授权班级下可选「两班错因对照」，查看同一节点和主题下两班的分数、操作频次与讲评提示。也可按共性错因点亮相似学生（多选取并集）、指定学生查找同分异因，或选择两人核对学情和共同题。星伴在本机按条件查找。可在设置中单独启用模型生成核查建议，仅发送预设的操作、判断和行为标签，校验引用失败时回到本机摘要。
 4. 学习行为仅显示近 7 或 30 天的本机分类汇总，教师不能查看学生和星伴的聊天。学生清除日志后，重新读取不再包含相应统计。映射和教学建议请教师复核。
+5. 选中学生后，点画像顶部「预览学生页」在新标签页查看该生的知识星图、学习报告和作答。预览沿用教师权限，不读取星伴对话，也不保存小测进度。点「结束预览」回到教师页。
 
 班级权限由本机账号记录的 `teacher_classes` 数组指定，空数组拒绝访问。未配置时，预置演示账号 `teacher` 可看当前批次全部班级，其他教师默认无权限。修改后重启。详见[教师接口与隐私边界](schemas/finals/teacher.md)。
 
@@ -128,7 +157,7 @@ python scripts/check_contracts.py
 python -m pytest tests/io/test_finals.py
 ```
 
-Windows 双击 `start-dashboard.cmd` 打开决赛核查页，或运行 `python -m knowflow.web --finals`。默认启动会重算并逐字节比对，数据不一致时拒绝展示。教师可按学生、题号、记录编号、处理结果和节点筛选，学生只看本人最新版本。首次启动创建独立的 `data/auth/finals-users.json`，本机演示账号为 teacher 和公开包首名学生 F01，初始密码 123456。仅在本机使用。
+运行 `start-dashboard.cmd -Finals` 或 `python -m knowflow.web --finals` 可打开决赛核查页。该模式启动时会重算并逐字节比对，数据不一致时拒绝展示。教师可按学生、题号、记录编号、处理结果和节点筛选，学生只看本人最新版本。公开批账号保存在 `data/auth/finals-users.json`，登录方式见[登录时选择数据批次](#登录时选择数据批次)。
 
 - 当前接口见 [决赛契约](schemas/finals/README.md)，唯一标准化产物为 `data/interim/<dataset_id>/dataset.json`。Git 仅跟踪公开包指纹和聚合基准。
 - 独立评测包按相同目录结构接入，上述前四个命令各追加 `--dataset-id finals-eval`。只在本机验证，网页不开放该批次。实际目录及表头以发放为准。
@@ -376,7 +405,7 @@ python scripts/check_contracts.py
 python scripts/check_examples.py
 python -m pytest
 
-# 数据处理（先按「数据集放哪里」落地官方数据）
+# 数据处理（先按「官方数据存放位置」落地官方数据）
 python scripts/build_canonical.py --dataset-id official-v1
 python scripts/validate_canonical.py --dataset-id official-v1
 python scripts/export_digest.py --check   # 与仓库里的产物指纹比对，证明"我和你算的一样"
@@ -668,7 +697,7 @@ python scripts/validate_outputs.py `
 
 ---
 
-## 数据集放哪里（必读）
+## 官方数据存放位置（本机复验）
 
 真实数据只放本机，不进 Git。第一次接数据的组员照下面做：
 

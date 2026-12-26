@@ -4,6 +4,8 @@
 
 每批一个 data/interim/<dataset_id>/dataset.json。UTF-8、稳定排序、原子发布。finals-public 为开发批，finals-eval 为独立评测批。文件含原始学情，按受限材料管理。六个输入表的相对路径、SHA-256 和逻辑行数随包保存。编号保留完整前缀，所有引用限定在同批次。
 
+仓库内的 `finals-demo` 是只读演示快照，由自编题目、虚构学生和模拟作答直接构造，`sources` 为空。可通过 `finals.load(finals.DEMO)` 加载，兼容现有阶段、作答和评分点字段。演示身份与日志按独立批次存储。详见[快照说明](../../examples/finals-demo/README.md)。
+
 | 集合 | 键 | 用途 |
 | --- | --- | --- |
 | indicators | indicator_id | 主题、目标、观察指标、课标与教材定位 |

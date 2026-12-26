@@ -95,6 +95,7 @@ RUNTIME_FILES: tuple[str, ...] = (
 GITIGNORE_MARKERS: tuple[str, ...] = (
     "data/raw/",
     "data/interim/",
+    "data/external/",
     "data/reviews/",
     "data/progress/",
     "data/feedback/",
@@ -111,6 +112,7 @@ GITIGNORE_MARKERS: tuple[str, ...] = (
 RESTRICTED_DIRS: tuple[str, ...] = (
     "data/raw",
     "data/interim",
+    "data/external",
     "data/reviews",
     "data/progress",
     "data/feedback",
@@ -218,13 +220,18 @@ def _check_restricted_dir(root: Path, rel: str) -> Iterable[str]:
     without the local data and a working copy holding 73 MB of it both pass.
     """
 
+    allowed = {f"{rel}/{name}" for name in ALLOWED_RESTRICTED_FILES}
+    tracked = (_git_tracked(root, [rel]) or set()) - allowed
+    for relpath in sorted(tracked):
+        yield f"{relpath}: restricted data file is tracked by Git"
+
     base = root / rel
     if not base.exists():
         return
     files = [
         path
         for path in base.rglob("*")
-        if path.is_file() and path.name not in ALLOWED_RESTRICTED_FILES
+        if path.is_file() and path.relative_to(root).as_posix() not in allowed
     ]
     if not files:
         return
@@ -235,7 +242,7 @@ def _check_restricted_dir(root: Path, rel: str) -> Iterable[str]:
         # replaying .gitignore rules by hand would only drift from Git's own.
         return
     for relpath in rels:
-        if relpath not in ignored:
+        if relpath not in ignored and relpath not in tracked:
             yield (
                 f"{relpath}: restricted data file is not git-ignored and would be "
                 "committed (data/raw and data/interim must stay out of the repository)"

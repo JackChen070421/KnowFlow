@@ -1,5 +1,7 @@
 'use strict';
 const el = id => document.getElementById(id);
+const fragment = new URLSearchParams(location.hash.slice(1));
+const preview = fragment.has('preview');
 const label = {included:'纳入统计', quarantined:'隔离复核', superseded:'已被修订',
   invalid_points:'评分点缺失或越界', pending:'待评分', not_attempted:'未作答', theme_mismatch:'主题不一致',
   outside_node:'超出测验范围', max_mismatch:'满分不一致', out_of_range:'得分越界',
@@ -90,6 +92,13 @@ preferences.onclick = event => {
 };
 function show(data) {
   const evaluation = data.dataset_id === 'finals-eval';
+  const batchName = evaluation ? '独立评测批' : data.dataset_id === 'finals-demo' ? '合成演示批' : '公开批';
+  if (preview) {
+    el('star-host').dataset.preview = '';
+    el('audit-settings').remove();
+    el('preview-bar').querySelector('span').textContent =
+      '教师预览 · ' + batchName + ' · ' + data.star_progress.student_id;
+  }
   if (evaluation) {
     label.not_attempted='缺考';
     el('stage').replaceChildren(new Option('全部节点',''),
@@ -100,18 +109,20 @@ function show(data) {
     el('open-map').hidden=false;
     el('open-map').textContent='返回班级学情星图';
     el('open-map').onclick=()=>location.assign('/teacher');
-  } else if (data.dataset_id === 'finals-public' || data.star_progress) {
+  } else if (!evaluation || data.star_progress) {
     enableMap(data.questions, data.role === 'student' ? data.star_progress : null);
     if (data.star_progress) {
-      const companion = import('./companion.mjs');
+      const companion = preview ? null : import('./companion.mjs');
       const learning = Promise.all([import('./report-core.mjs'),import('./student-report.mjs')])
         .then(([{makeReport},{mountReport}])=>{
           const report=makeReport(data.student_report,data.attempts);
           mountReport(report,data.questions,data.star_progress,
-            async ()=>(await companion).readHistory(data.star_progress.student_id,data.dataset_id));
+            companion && (async ()=>(await companion).readHistory(data.star_progress.student_id,data.dataset_id)));
           return report;
         });
-      companionSettings = Promise.all([companion,learning]).then(([{mount},report])=>mount(data.star_progress, data.attempts.map(({node_id,decision,score,max_score}) => ({node_id,decision,score,max_score})),report))
+      if (preview) {
+        learning.catch(()=>{ el('preview-bar').querySelector('span').textContent='报告加载失败，请刷新后重试。'; });
+      } else companionSettings = Promise.all([companion,learning]).then(([{mount},report])=>mount(data.star_progress, data.attempts.map(({node_id,decision,score,max_score}) => ({node_id,decision,score,max_score})),report))
         .catch(()=>{ add(document.querySelector('main'),'p','学伴加载失败，请刷新后再试。'); });
     }
     document.body.classList.add('loading-map');
@@ -119,7 +130,7 @@ function show(data) {
   }
   document.body.classList.add('ready');
   const teacher = data.role === 'teacher';
-  el('info').textContent = [evaluation ? '独立评测批' : '公开批', 'v' + data.schema_version,
+  el('info').textContent = [batchName, 'v' + data.schema_version,
     teacher ? '教师视图' : '我的作答', '只读 · 展开查看原始作答，分数保留原值'].join('　');
   if (teacher) {
     const {formal:f, practice, supplement} = data.quality;
@@ -177,8 +188,28 @@ el('logout').onclick = async () => {
     el('logout-error').textContent = '退出失败，请检查连接后重试。';
   }
 };
-fetch('/api/finals').then(r => {
+async function loadPage() {
+  if (!preview) return fetch('/api/finals');
+  el('preview-bar').hidden = false;
+  el('preview-bar').querySelector('span').textContent = '教师预览';
+  el('end-preview').onclick = () => {
+    window.close();
+    if (!window.closed) location.replace('/teacher');
+  };
+  const batch = fragment.get('batch');
+  if (!['finals-public','finals-eval','finals-demo'].includes(batch)) throw Error();
+  return fetch('/api/finals/teacher/preview', {
+    method:'POST',
+    headers:{'Content-Type':'application/json','X-KnowFlow-Teacher':'1','X-KnowFlow-Dataset':batch},
+    body:JSON.stringify({student:fragment.get('preview')})
+  });
+}
+window.addEventListener('pageshow', e => { if (e.persisted) location.reload(); });
+loadPage().then(r => {
   if (r.status === 401) location.replace('/login');
   if (!r.ok) throw Error();
   return r.json();
-}).then(show).catch(() => { document.body.classList.add('ready'); el('info').textContent = '读取失败，请检查本机服务并重新登录。'; });
+}).then(show).catch(() => {
+  document.body.classList.add('ready');
+  el('info').textContent = preview ? '无法预览，请返回教师页核对登录批次与班级权限。' : '读取失败，请检查本机服务并重新登录。';
+});

@@ -16,6 +16,7 @@ from .finals_input import parse_inputs
 
 PUBLIC = "finals-public"
 EVAL = "finals-eval"
+DEMO = "finals-demo"
 DATASETS = (PUBLIC, EVAL)
 VERSION = "2.0.0"
 
@@ -86,10 +87,17 @@ def _path(dataset_id, out):
 
 
 def load(dataset_id: str = PUBLIC, *, out: Path | None = None) -> dict:
-    path = _path(dataset_id, out)
+    if dataset_id == DEMO:
+        if out is not None:
+            raise AdaptError("the bundled demo does not accept an alternate snapshot")
+        path = repo_root() / "examples/finals-demo/dataset.json"
+    else:
+        path = _path(dataset_id, out)
     try:
         data = json.loads(path.read_bytes())
     except (OSError, ValueError):
+        if dataset_id == DEMO:
+            raise AdaptError("missing or invalid examples/finals-demo/dataset.json") from None
         raise AdaptError(
             "missing or invalid dataset.json; run scripts/build_canonical.py"
         ) from None

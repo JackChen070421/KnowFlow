@@ -42,26 +42,40 @@ def main() -> int:
         help="rebuild with rule templates only",
     )
     parser.add_argument("--run", type=Path, help="复用 artifacts/web 中已有的整套运行目录")
-    parser.add_argument("--finals", action="store_true", help="只读决赛数据，禁用旧画像与推荐")
+    dataset_mode = parser.add_mutually_exclusive_group()
+    dataset_mode.add_argument("--finals", action="store_true", help="核验本机决赛原始数据")
+    dataset_mode.add_argument("--demo", action="store_true", help="使用仓库附带的合成决赛快照")
     args = parser.parse_args()
-    if args.finals and (args.run or args.llm):
-        parser.error("--finals cannot use --run or --llm")
+    finals_mode = args.finals or args.demo
+    if finals_mode and (args.run or args.llm):
+        parser.error("--finals and --demo cannot use --run or --llm")
+    if args.demo and args.refresh:
+        parser.error("--demo reads a bundled snapshot and cannot use --refresh")
     auth = None
     evaluation = None
     try:
-        if args.finals:
+        if finals_mode:
             from knowflow.contracts import repo_root
             from knowflow.io import finals
 
-            users_path = args.users or default_users_path().with_name("finals-users.json")
-            run = repo_root() / "data/interim" / finals.PUBLIC
-            snapshot = finals.run(verify=not args.refresh)
+            if args.demo:
+                users_path = args.users or default_users_path().with_name("finals-demo-users.json")
+                run = repo_root() / "examples/finals-demo"
+                snapshot = finals.load(finals.DEMO)
+            else:
+                users_path = args.users or default_users_path().with_name("finals-users.json")
+                run = repo_root() / "data/interim" / finals.PUBLIC
+                snapshot = finals.run(verify=not args.refresh)
         else:
             users_path = args.users or default_users_path()
             thresholds = None if args.no_auth else read_policy_thresholds(users_path)
             run = args.run or prepare(refresh=args.refresh, llm=args.llm, thresholds=thresholds)
             snapshot = load_dashboard(run)
-        if not args.no_auth:
+        if finals_mode and not args.no_auth and not args.users:
+            auth = AuthStore.for_roster(users_path, snapshot["students"])
+            label = "合成演示批" if args.demo else "公开批"
+            print(f"{label}学生账号已就绪，共 {len(snapshot['students'])} 人。", flush=True)
+        elif not args.no_auth:
             student_id = snapshot["students"][0]["student_id"] if snapshot["students"] else "S001"
             auth = AuthStore(users_path, student_id)
             if auth.created:
@@ -80,11 +94,11 @@ def main() -> int:
             if source.is_file():
                 try:
                     data = load_evaluation(source, snapshot["materials"])
-                    accounts = AuthStore(
-                        users_path.with_name("finals-eval-users.json"), data["students"][0]["student_id"]
+                    accounts = AuthStore.for_roster(
+                        users_path.with_name("finals-eval-users.json"), data["students"]
                     )
                     evaluation = data, accounts
-                    print("独立评测批已就绪，可在登录页切换。", flush=True)
+                    print(f"独立评测批学生账号已就绪，共 {len(data['students'])} 人。", flush=True)
                 except (AdaptError, BadZipFile, ValueError, KeyError, OSError, IndexError, TypeError):
                     print("独立评测批加载失败，请检查本机评测包和账号文件。", flush=True)
                     if args.prepare_only:
@@ -97,7 +111,7 @@ def main() -> int:
             snapshot,
             args.port,
             auth=auth,
-            finals=args.finals,
+            finals=finals_mode,
             evaluation=evaluation,
             thresholds_provider=(auth.policy_thresholds if auth is not None else None),
         )

@@ -45,6 +45,7 @@ def bundle() -> str:
     )
     parts.append(
         "const course=modules['star-curriculum.mjs'].finalsCourse();\n"
+        "if(location.hash==='#textbooks')"
         "course.materials=[...new Set(course.curriculum_graph.nodes.map(n=>n.textbook))]"
         ".map(id=>({material_id:id,document_url:'./教材/'+id+'_相关资料切片.pdf'}));\n"
         "modules['knowledge-map.js'].mountMap(document.getElementById('atlas'),"
